@@ -460,14 +460,6 @@ select { appearance: none; padding-right: 34px; cursor: pointer; background: var
 }
 
 /* Admin quick login */
-.admin-pick { margin-top: 18px; padding: 14px; background: var(--navy-50); border: 1px solid var(--border); border-radius: 16px; }
-.admin-pick:empty { display: none; }
-.admin-pick .label-sm { margin-bottom: 10px; }
-.admin-chips { display: flex; gap: 8px; flex-wrap: wrap; }
-.admin-chip { display: inline-flex; align-items: center; gap: 8px; border: 2px solid var(--border); background: var(--white); color: var(--navy); font-weight: 700; padding: 5px 14px 5px 5px; border-radius: 999px; cursor: pointer; min-height: 42px; }
-.admin-chip:hover { border-color: var(--navy-300); }
-.admin-chip.active { border-color: var(--navy); background: var(--navy); color: var(--white); }
-.admin-chip.active .avatar { background: var(--white); color: var(--navy); }
 
 /* ---------- Glass effect ---------- */
 .auth { position: relative; overflow: hidden; isolation: isolate; background: var(--white); }
@@ -490,8 +482,6 @@ select { appearance: none; padding-right: 34px; cursor: pointer; background: var
 .auth-side::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(135deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,0) 40%); }
 .auth-form input { background: rgba(255,255,255,.75); }
 .auth-form input:focus { background: var(--white); }
-.admin-pick { background: rgba(255,255,255,.45); border: 1px solid rgba(255,255,255,.8); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 4px 14px rgba(10,36,99,.08); }
-.admin-chip { background: rgba(255,255,255,.7); }
 
 /* Frosted bars and overlays inside the app */
 .mobile-top { background: rgba(10,36,99,.86); -webkit-backdrop-filter: blur(16px) saturate(160%); backdrop-filter: blur(16px) saturate(160%); }
@@ -537,7 +527,6 @@ select { appearance: none; padding-right: 34px; cursor: pointer; background: var
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .auth-card { background: var(--white); }
-  .admin-pick { background: var(--navy-50); }
   .card, .stat:not(.feature), .modal-box, .drawer-panel, .combo-list { background: var(--white); }
   .col { background: var(--navy-50); }
 }

@@ -156,10 +156,7 @@ async function boot() {
 }
 
 function renderAdminPick() {
-  const list = state.meta.admin_logins || [];
   $('#login-username').placeholder = `name@${COMPANY()}`;
-  $('#admin-pick').innerHTML = list.length ? `<p class="label-sm">Admin login — tap your name</p>
-    <div class="admin-chips">${list.map((a) => `<button type="button" class="admin-chip" data-action="pick-admin" data-username="${esc(a.username)}">${avatar(a.name, 'sm')}<span>${esc(a.name)}</span></button>`).join('')}</div>` : '';
 }
 
 async function afterLogin(user) {
@@ -1317,11 +1314,6 @@ const actions = {
   'close-modal': () => closeModal(),
   'close-drawer': () => closeDrawer(),
   'toggle-pw': (el) => { const i = document.getElementById(el.dataset.target); const s = i.type === 'password'; i.type = s ? 'text' : 'password'; el.textContent = s ? 'Hide' : 'Show'; },
-  'pick-admin': (el) => {
-    $$('.admin-chip').forEach((c) => c.classList.toggle('active', c === el));
-    $('#login-username').value = el.dataset.username;
-    $('#login-password').focus();
-  },
   'new-task': async () => { await loadData(); openTaskForm(null); },
   'assign-to': async (el) => { await loadData(); openTaskForm(null, Number(el.dataset.id)); },
   'open-task': (el) => openTask(Number(el.dataset.id)),
