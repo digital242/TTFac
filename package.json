@@ -1,0 +1,11 @@
+{
+  "name": "thermodrain-task-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Task tracker for Thermodrain — Office and Factory sections, admin/manager/employee roles",
+  "main": "server.js",
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "start": "node --no-warnings server.js"
+  }
+}

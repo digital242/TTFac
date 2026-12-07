@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thermodrain Task Tracker</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+
+<!-- Login -->
+<section id="login-view" class="center-view hidden">
+  <form id="login-form" class="card auth-card">
+    <div class="brand-block">
+      <div class="logo">TD</div>
+      <h1>THERMODRAIN</h1>
+      <p class="muted">Task Tracker</p>
+    </div>
+    <label>Username<input name="username" autocomplete="username" required></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+    <p class="error" id="login-error"></p>
+    <button class="btn primary full" type="submit">Log in</button>
+  </form>
+</section>
+
+<!-- Forced password change -->
+<section id="pw-view" class="center-view hidden">
+  <form id="pw-form" class="card auth-card">
+    <h2>Set a new password</h2>
+    <p class="muted">For security, please change your password before continuing.</p>
+    <label>Current password<input name="current_password" type="password" required></label>
+    <label>New password (min 8 characters)<input name="new_password" type="password" minlength="8" required></label>
+    <label>Confirm new password<input name="confirm" type="password" minlength="8" required></label>
+    <p class="error" id="pw-error"></p>
+    <button class="btn primary full" type="submit">Save password</button>
+    <button class="btn link full" type="button" data-action="logout">Log out</button>
+  </form>
+</section>
+
+<!-- Main app -->
+<div id="app-view" class="hidden">
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="logo small">TD</div>
+      <div>
+        <div class="brand-name">THERMODRAIN</div>
+        <div class="brand-sub">Task Tracker</div>
+      </div>
+    </div>
+    <nav class="main-nav" id="main-nav"></nav>
+    <div class="topbar-right">
+      <div class="who">
+        <div id="who-name"></div>
+        <div id="who-meta" class="who-meta"></div>
+      </div>
+      <button class="btn ghost-light" data-action="change-password">Password</button>
+      <button class="btn ghost-light" data-action="logout">Log out</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Tasks page -->
+    <section id="tasks-page">
+      <div class="section-tabs" id="section-tabs">
+        <button data-section="" class="active">All</button>
+        <button data-section="Office">Office</button>
+        <button data-section="Factory">Factory</button>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="toolbar">
+        <input id="f-search" type="search" placeholder="Search tasks…">
+        <select id="f-department"><option value="">All departments</option></select>
+        <select id="f-status"><option value="">All statuses</option></select>
+        <select id="f-priority"><option value="">All priorities</option></select>
+        <select id="f-assignee" class="hidden"><option value="">All people</option></select>
+        <span class="spacer"></span>
+        <button class="btn primary hidden" id="new-task-btn">+ New task</button>
+      </div>
+
+      <div class="card table-card">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Task</th><th>Section</th><th>Department</th><th>Assigned to</th>
+              <th>Assigned by</th><th>Priority</th><th>Due</th><th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="task-rows"></tbody>
+        </table>
+        <p class="empty hidden" id="task-empty">No tasks to show.</p>
+      </div>
+    </section>
+
+    <!-- Users page -->
+    <section id="users-page" class="hidden">
+      <div class="page-head">
+        <h2 id="users-title">Users</h2>
+        <button class="btn primary hidden" id="new-user-btn">+ Add user</button>
+      </div>
+      <div class="section-tabs" id="user-section-tabs">
+        <button data-section="" class="active">All</button>
+        <button data-section="Office">Office</button>
+        <button data-section="Factory">Factory</button>
+      </div>
+      <div class="card table-card">
+        <table class="table">
+          <thead>
+            <tr><th>Name</th><th>Username</th><th>Role</th><th>Section</th><th>Department</th><th>Status</th><th></th></tr>
+          </thead>
+          <tbody id="user-rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Modal -->
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="modal-box">
+    <button class="modal-close" data-action="close-modal" aria-label="Close">×</button>
+    <div id="modal-body"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="/app.js"></script>
+</body>
+</html>
