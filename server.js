@@ -9,6 +9,7 @@ const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 const sec = require('./lib/security');
 const { buildReport } = require('./lib/report');
+const logins = require('./lib/logins');
 
 const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -114,6 +115,10 @@ db.exec(`
     CREATE INDEX IF NOT EXISTS idx_tasks_dept ON tasks(section, department);`);
 })();
 sec.initLog(DATA_DIR);
+logins.initKey(DATA_DIR);
+if (!db.prepare(`PRAGMA table_info(users)`).all().some((c) => c.name === 'temp_password_enc')) {
+  db.exec(`ALTER TABLE users ADD COLUMN temp_password_enc TEXT`);
+}
 
 // Requests between departments, notifications, and known login devices.
 db.exec(`
@@ -179,13 +184,6 @@ const isAllowedAdmin = (u) => u.role === 'admin' && ADMIN_EMAILS.has(String(u.us
 
 (function ensureAdmins() {
   const findUser = db.prepare(`SELECT * FROM users WHERE username = ?`);
-  // Older installs used admin1..admin3: hand those accounts (and passwords) over to the named admins.
-  ADMIN_ACCOUNTS.forEach((a, i) => {
-    const legacy = findUser.get(`admin${i + 1}`);
-    if (legacy && legacy.role === 'admin' && !findUser.get(a.username)) {
-      db.prepare(`UPDATE users SET username=?, name=? WHERE id=?`).run(a.username, a.name, legacy.id);
-    }
-  });
   for (const a of ADMIN_ACCOUNTS) {
     const u = findUser.get(a.username);
     if (!u) {
@@ -307,6 +305,7 @@ function noteLogin(u, req, ip) {
   notify(activeAdminIds().filter((id) => id !== u.id), 'login', body, u.id);
   sec.logEvent(first ? 'first_login' : 'new_device_login', { ip, username: u.username, device: what });
 }
+const syncSheet = () => logins.scheduleSync(db, isAllowedAdmin, sec.logEvent);
 const sessionCookie = (token, maxAge) =>
   `tt_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${sec.HTTPS ? '; Secure' : ''}`;
 
@@ -422,6 +421,7 @@ route('POST', '/api/login', async (ctx) => {
   sec.clearFails(username);
   sec.logEvent('login_ok', { ip: ctx.ip, username: u.username });
   noteLogin(u, ctx.req, ctx.ip);
+  syncSheet();
   db.prepare(`DELETE FROM sessions WHERE expires_at <= ?`).run(Date.now());
   const token = crypto.randomBytes(32).toString('hex');
   db.prepare(`INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)`)
@@ -448,7 +448,8 @@ route('POST', '/api/me/password', (ctx) => {
   if (!verifyPassword(String(ctx.body.current_password || ''), user.password_hash)) fail(400, 'Current password is incorrect');
   const pw = validPassword(ctx.body.new_password);
   if (pw === ctx.body.current_password) fail(400, 'New password must be different');
-  db.prepare(`UPDATE users SET password_hash=?, must_change_password=0 WHERE id=?`).run(hashPassword(pw), user.id);
+  db.prepare(`UPDATE users SET password_hash=?, must_change_password=0, temp_password_enc=NULL WHERE id=?`).run(hashPassword(pw), user.id);
+  syncSheet();
   // Sign out every other device that was using the old password.
   db.prepare(`DELETE FROM sessions WHERE user_id=? AND token != ?`).run(user.id, parseCookies(ctx.req).tt_session || '');
   sec.logEvent('password_changed', { ip: ctx.ip, username: user.username });
@@ -483,8 +484,9 @@ route('POST', '/api/users', (ctx) => {
   const pw = validPassword(b.password);
   if (db.prepare(`SELECT 1 FROM users WHERE username=?`).get(username)) fail(409, 'Someone already uses this email');
   const r = db.prepare(
-    `INSERT INTO users (username, name, role, section, department, password_hash, must_change_password) VALUES (?,?,?,?,?,?,1)`
-  ).run(username, name, role, section, department, hashPassword(pw));
+    `INSERT INTO users (username, name, role, section, department, password_hash, must_change_password, temp_password_enc) VALUES (?,?,?,?,?,?,1,?)`
+  ).run(username, name, role, section, department, hashPassword(pw), logins.encrypt(pw));
+  syncSheet();
   return publicUser(db.prepare(`SELECT * FROM users WHERE id=?`).get(r.lastInsertRowid));
 });
 
@@ -499,7 +501,7 @@ route('PUT', '/api/users/:id', (ctx) => {
     db.prepare(`UPDATE users SET name=? WHERE id=?`).run(name, target.id);
     if (b.password) {
       if (target.id !== admin.id) fail(403, 'Admins can only reset their own password');
-      db.prepare(`UPDATE users SET password_hash=? WHERE id=?`).run(hashPassword(validPassword(b.password)), target.id);
+      db.prepare(`UPDATE users SET password_hash=?, temp_password_enc=NULL WHERE id=?`).run(hashPassword(validPassword(b.password)), target.id);
     }
   } else {
     const name = b.name !== undefined ? str(b.name, 'Name', { max: 80 }) : target.name;
@@ -516,12 +518,14 @@ route('PUT', '/api/users/:id', (ctx) => {
     db.prepare(`UPDATE users SET username=?, name=?, role=?, section=?, department=?, active=? WHERE id=?`)
       .run(username, name, role, section, department, active, target.id);
     if (b.password) {
-      db.prepare(`UPDATE users SET password_hash=?, must_change_password=1 WHERE id=?`)
-        .run(hashPassword(validPassword(b.password)), target.id);
+      const npw = validPassword(b.password);
+      db.prepare(`UPDATE users SET password_hash=?, must_change_password=1, temp_password_enc=? WHERE id=?`)
+        .run(hashPassword(npw), logins.encrypt(npw), target.id);
       db.prepare(`DELETE FROM sessions WHERE user_id=?`).run(target.id);
     }
     if (!active) db.prepare(`DELETE FROM sessions WHERE user_id=?`).run(target.id);
   }
+  syncSheet();
   return publicUser(db.prepare(`SELECT * FROM users WHERE id=?`).get(target.id));
 });
 
@@ -715,6 +719,8 @@ route('POST', '/api/requests', (ctx) => {
   const r = db.prepare(`INSERT INTO requests (from_user, to_section, to_department, title) VALUES (?,?,?,?)`).run(user.id, section, department, title);
   db.prepare(`INSERT INTO request_messages (request_id, user_id, body) VALUES (?,?,?)`).run(r.lastInsertRowid, user.id, body);
   notify(managers, 'request', `New request from ${user.name}: ${title}`, Number(r.lastInsertRowid));
+  notify(activeAdminIds().filter((id) => id !== user.id), 'request',
+    `New request: ${user.name} → ${department} (${section}): ${title}`, Number(r.lastInsertRowid));
   return getRequest(user, r.lastInsertRowid);
 });
 route('GET', '/api/requests/:id', (ctx) => {
@@ -748,6 +754,24 @@ route('PUT', '/api/requests/:id', (ctx) => {
       .run(r.id, user.id, status === 'Resolved' ? 'Marked as resolved' : 'Opened again');
     notify(requestOthers(user, r), 'request', `${user.name} ${status === 'Resolved' ? 'resolved' : 're-opened'} “${r.title}”`, r.id);
   }
+  return { ok: true };
+});
+
+// ---- admin login list (for Google Sheets)
+route('GET', '/api/logins/status', (ctx) => {
+  requireUser(ctx, 'admin');
+  return logins.syncStatus();
+});
+route('GET', '/api/logins/export', (ctx) => {
+  const admin = requireUser(ctx, 'admin');
+  sec.logEvent('login_list_export', { ip: ctx.ip, username: admin.username });
+  const day = new Date().toISOString().slice(0, 10);
+  return { file: { buffer: logins.xlsx(db, isAllowedAdmin, admin.name), type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', filename: `thermodrain-logins-${day}.xlsx` } };
+});
+route('POST', '/api/logins/sync', (ctx) => {
+  requireUser(ctx, 'admin');
+  if (!logins.syncStatus().enabled) fail(400, 'Google Sheet sync is not set up yet. See the README.');
+  syncSheet();
   return { ok: true };
 });
 

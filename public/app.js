@@ -550,7 +550,7 @@ async function openTask(id, silent) {
           <div class="meta"><b>${esc(c.user_name)}</b> · ${esc(timeAgo(c.created_at))}</div><div class="body">${esc(c.body)}</div></div></div>`;
       }).join('') : `<p class="muted" style="margin:0">No updates yet. Write the first one below.</p>`}</div>
       <form class="comment-box" id="comment-form">
-        <textarea name="body" maxlength="2000" required placeholder="Write an update… (e.g. “Half done, will finish tomorrow”)" aria-label="Write an update"></textarea>
+        <textarea name="body" maxlength="2000" required placeholder="Write an update…" aria-label="Write an update"></textarea>
         <button class="btn primary" type="submit" aria-label="Send">${icon('send')}</button>
       </form>
     </div>
@@ -689,7 +689,7 @@ function openTaskForm(task, presetUserId) {
     <form id="task-form" novalidate>
       <div class="modal-body">
         ${none ? `<div class="form-error">${isManager() ? 'There are no employees in your department yet. Ask an admin to add them.' : 'There is nobody to give tasks to yet. Add people first on the People page.'}</div>` : ''}
-        <label class="field">What needs to be done?<input name="title" maxlength="150" required placeholder="e.g. Check furnace temperature log" value="${esc(t.title || '')}"></label>
+        <label class="field">What needs to be done?<input name="title" maxlength="150" required placeholder="Write the task in a few words" value="${esc(t.title || '')}"></label>
         <label class="field">More details <span class="hint">optional</span><textarea name="description" maxlength="4000" placeholder="Any instructions, quantities, or notes…">${esc(t.description || '')}</textarea></label>
         ${admin ? `<div class="field">Give it to
           <div class="seg give-to" role="group" aria-label="Give it to">
@@ -889,7 +889,40 @@ function openDownload() {
     } finally { if (btn.isConnected) { btn.disabled = false; btn.innerHTML = `${icon('download')} Download`; } }
   });
 }
-function showSheetsHelp(name) {
+async function openLoginList() {
+  let st = { enabled: false };
+  try { st = await api('GET', '/api/logins/status'); } catch (e) { return handleError(e); }
+  openModal(`
+    ${modalHead('Login list for admins', 'Every account\'s login email, role and starting password, ready for Google Sheets.')}
+    <div class="modal-body">
+      <div class="cred-box" style="font-size:14px">
+        <div>${icon('shield', 'sm')} <b>Starting passwords</b> (the ones you set) are shown until the person logs in and chooses their own.</div>
+        <div>${icon('key', 'sm')} Passwords people choose themselves are stored scrambled and <b>can't be shown to anyone</b>. If someone forgets theirs, reset it and the new one appears in the list.</div>
+      </div>
+      <p class="label-sm">Live Google Sheet</p>
+      ${st.enabled
+        ? `<p style="margin:0 0 6px">${icon(st.ok === false ? 'alert' : 'checkCircle', 'sm')} <b>Connected.</b> The sheet updates by itself whenever someone is added, changed or logs in.</p>
+           <p class="muted small" style="margin:0">${st.at ? `Last update ${esc(timeAgo(st.at.replace('T', ' ').slice(0, 19)))}${st.ok === false ? ` — failed: ${esc(st.error || '')}` : ''}` : 'No update sent yet.'}</p>`
+        : `<p class="muted" style="margin:0">Not connected yet. The README has a 5-minute setup that keeps a Google Sheet updated by itself. Until then, download the file and import it.</p>`}
+      <p class="form-error" id="form-error"></p>
+    </div>
+    <div class="modal-foot">
+      ${st.enabled ? `<button class="btn" data-action="sync-sheet">${icon('refresh')} Update sheet now</button>` : ''}
+      <button class="btn primary" data-action="download-logins">${icon('download')} Download for Google Sheets</button>
+    </div>`, 'sm');
+}
+async function downloadLogins() {
+  try {
+    const res = await fetch('/api/logins/export', { credentials: 'same-origin', headers: IS_MOBILE ? { 'X-Client-Mobile': '1' } : {} });
+    if (!res.ok) { const d = await res.json().catch(() => ({})); const e = new Error(d.error || 'Could not make the list'); e.status = res.status; throw e; }
+    const name = (/filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '') || [])[1] || 'thermodrain-logins.xlsx';
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    showSheetsHelp(name, true);
+  } catch (e) { if (e.status === 401) handleError(e); else toast(e.message, 'alert'); }
+}
+function showSheetsHelp(name, secret) {
   openModal(`
     ${modalHead('Downloaded ✅', `Your file <b>${esc(name)}</b> is in your Downloads folder.`)}
     <div class="modal-body">
@@ -900,6 +933,7 @@ function showSheetsHelp(name) {
         <li>Choose the downloaded file and click <b>Import data</b></li>
       </ol>
       <p class="muted small">Or upload it to Google Drive and double-click it. It also opens straight away in Excel.</p>
+      ${secret ? `<div class="form-error" style="margin-top:10px">This file has passwords in it. In Google Sheets click <b>Share</b> and add only Miten, Atul and Dhruv. Then delete the file from your Downloads folder.</div>` : ''}
     </div>
     <div class="modal-foot"><button class="btn primary" data-action="close-modal">Got it</button></div>`, 'sm');
 }
@@ -910,7 +944,8 @@ function renderUsersPage() {
   $('#page').innerHTML = `
     <div class="page-head">
       <div><h1>${admin ? 'People' : 'My Team'}</h1><p id="user-count"></p></div>
-      <div class="head-actions">${admin ? `<button class="btn primary" data-action="new-user">${icon('plus')} Add person</button>` : ''}</div>
+      <div class="head-actions">${admin ? `<button class="btn" data-action="login-list">${icon('sheet')} Login list</button>
+        <button class="btn primary" data-action="new-user">${icon('plus')} Add person</button>` : ''}</div>
     </div>
     <div class="toolbar-row">
       ${admin ? `<div class="seg" role="group" aria-label="Section">${[['', 'All', 'layers'], ['Office', 'Office', 'office'], ['Factory', 'Factory', 'factory']].map(([v, l, ic]) =>
@@ -968,9 +1003,9 @@ function openUserForm(user) {
     ${modalHead(user ? `Edit ${esc(user.name)}` : 'Add a person', user ? 'Change their details, reset their password, or switch the account off.' : `They will log in from a computer with their @${esc(COMPANY())} email and the password you set here.`)}
     <form id="user-form" autocomplete="off">
       <div class="modal-body">
-        <label class="field">Full name<input name="name" maxlength="80" required placeholder="e.g. Ravi Kumar" value="${esc(u.name || '')}"></label>
+        <label class="field">Full name<input name="name" maxlength="80" required placeholder="First and last name" value="${esc(u.name || '')}"></label>
         <label class="field">Company email <span class="hint">used to log in</span>
-          <input name="username" type="email" maxlength="80" required placeholder="e.g. ravi.kumar@${esc(COMPANY())}" value="${esc(u.username || '')}" autocapitalize="none" spellcheck="false"></label>
+          <input name="username" type="email" maxlength="80" required placeholder="name@${esc(COMPANY())}" value="${esc(u.username || '')}" autocapitalize="none" spellcheck="false"></label>
         ${user && !isCompanyEmail(user.username) ? `<div class="form-error" style="margin:-6px 0 14px">This login is not a @${esc(COMPANY())} email, so ${esc(firstName(user.name))} cannot log in. Please type their company email above.</div>` : ''}
         <div class="field">Role
           <div class="pills">
@@ -1109,7 +1144,7 @@ async function openNewRequest() {
         </div>
         <label class="field">Send to department<select name="department" id="req-dept">${options(state.meta.departments, '', 'Choose a department…')}</select></label>
         <div class="assign-hint" id="req-hint"></div>
-        <label class="field">Subject<input name="title" maxlength="150" required placeholder="e.g. Need 20 bags of resin by Friday"></label>
+        <label class="field">Subject<input name="title" maxlength="150" required placeholder="What do you need, in a few words"></label>
         <label class="field">Message<textarea name="body" maxlength="4000" required placeholder="Explain what you need, how much, and by when…"></textarea></label>
         <p class="form-error" id="form-error"></p>
       </div>
@@ -1204,7 +1239,7 @@ async function openNotifications() {
   await pollNotifications();
   const n = state.notifs || { items: [] };
   openModal(`
-    ${modalHead('Notifications', isAdmin() ? 'New logins and requests appear here.' : 'Replies and requests appear here.')}
+    ${modalHead('Notifications', isAdmin() ? 'New logins and every new request appear here.' : 'Replies and requests appear here.')}
     <div class="modal-body notif-list">
       ${n.items.length ? n.items.map((x) => `<button class="notif ${x.read_at ? '' : 'unread'}" data-action="open-notif" data-id="${x.id}" data-kind="${esc(x.kind)}" data-ref="${x.ref_id || ''}">
         <span class="notif-ic">${icon(x.kind === 'login' ? 'shield' : 'message')}</span>
@@ -1294,6 +1329,9 @@ const actions = {
   'drawer-status': (el) => setStatus(Number(el.dataset.id), el.dataset.status),
   'edit-task': async () => { await loadData(); openTaskForm(state.drawerTask); },
   'notifications': () => openNotifications(),
+  'login-list': () => openLoginList(),
+  'download-logins': () => downloadLogins(),
+  'sync-sheet': async () => { try { await api('POST', '/api/logins/sync', {}); toast('Sending the list to Google Sheets…', 'sheet'); setTimeout(() => { if (!$('#modal').classList.contains('hidden')) openLoginList(); }, 6000); } catch (e) { handleError(e); } },
   'read-all': async () => { await api('POST', '/api/notifications/read', {}).catch(() => {}); closeModal(); pollNotifications(); },
   'open-notif': async (el) => {
     await api('POST', '/api/notifications/read', { id: Number(el.dataset.id) }).catch(() => {});

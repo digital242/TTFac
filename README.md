@@ -31,7 +31,8 @@ Each manager and employee belongs to one section (Office or Factory) and one dep
 - **Requests**: anyone can raise a request to another department (for example Store or Purchase) and chat about it.
   Only the person who raised it, the managers of that department, and the three admins can see it.
   Admins see every request under **All requests** and can reply or resolve.
-- **Notifications** (bell): admins are told when someone logs in for the first time or from a new device.
+- **Notifications** (bell): admins are told when someone logs in for the first time or from a new device,
+  and about every new request.
   Request senders and department managers are told about new requests and replies.
 - The layout adapts to phones, with a bottom tab bar. Uses the Inter font (bundled, works offline) and the Thermodrain logo.
 
@@ -70,6 +71,30 @@ Admins then add managers and employees from the **People** page. New users also 
 
 Note: the phone check uses the browser's device information. It stops normal phone use, but a determined person
 can make a phone browser pretend to be a computer, so treat it as a rule, not a hard lock.
+
+## Login list in Google Sheets (admins only)
+
+On **People → Login list**, admins can download every account's name, login email, role, section, department,
+account status, last login and **starting password** as a file for Google Sheets.
+
+- The **starting password** an admin sets is kept encrypted (AES-256-GCM, key in `data/secret.key`, or set `APP_SECRET`)
+  and shown until the person logs in and picks their own.
+- Passwords people choose themselves are stored as one-way hashes. Nobody can read them, not even the server,
+  so the list says *Changed by them*. If someone forgets theirs, reset it and the new starting password shows up in the list.
+
+### Keep a Google Sheet updated by itself
+
+1. Make a new Google Sheet and share it **only** with Miten, Atul and Dhruv.
+2. In the sheet open **Extensions → Apps Script**, paste [`docs/google-sheet-sync.gs`](docs/google-sheet-sync.gs) and change `SECRET` to a long random text.
+3. **Deploy → New deployment → Web app**. Set *Execute as: Me* and *Who has access: Anyone*, then copy the web-app URL.
+4. Start the tracker with:
+
+   ```bash
+   GOOGLE_SHEET_WEBHOOK="https://script.google.com/macros/s/…/exec" GOOGLE_SHEET_SECRET="the same long secret" npm start
+   ```
+
+The **Logins** tab is then rewritten whenever someone is added, changed, resets a password or logs in.
+People → Login list shows whether the last update worked and has an **Update sheet now** button.
 
 ## Security
 
