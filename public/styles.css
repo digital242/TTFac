@@ -828,3 +828,19 @@ input:focus, select:focus, textarea:focus { border-color: var(--navy) !important
 .flag-tag svg { width: 12px; height: 12px; }
 .tcard-top .flag-tag { margin-left: 0; }
 .notif-ic.stale { background: var(--red); color: #fff; }
+
+/* ================================================================ broadcasts */
+.broadcast-banner { display: flex; align-items: flex-start; gap: 14px; margin: 0 0 16px; padding: 16px 18px; border-radius: 18px;
+  background: var(--navy); color: #fff; box-shadow: 0 10px 30px rgba(23,35,63,.18); position: relative; overflow: hidden; }
+.broadcast-banner::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--brand-stripe); }
+.broadcast-banner .bc-from { font-weight: 700; font-size: 13px; color: #cbd3e6; }
+.broadcast-banner .bc-from .muted { color: #cbd3e6; }
+.broadcast-banner .bc-body { font-size: 16px; font-weight: 600; margin-top: 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.broadcast-banner .icon-btn { color: #fff; margin-left: auto; flex: none; }
+.bc-text { flex: 1; min-width: 0; }
+.bc-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--red); color: #fff; }
+.bc-ic.sm { width: 32px; height: 32px; border-radius: 10px; }
+#bc-form textarea { width: 100%; resize: vertical; margin-bottom: 10px; }
+.bc-row { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }
+.bc-row .bc-body { white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 600; }
+.notif-ic.broadcast { background: var(--navy); color: #fff; }

@@ -41,6 +41,7 @@ const ICONS = {
   sheet: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>',
   building: '<path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-5h6v5"/><path d="M9 10h.01M15 10h.01"/>',
   monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  megaphone: '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>',
   bell: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
   shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
 };
@@ -228,6 +229,7 @@ function renderShell() {
   const me = state.me;
   $('#side-nav').innerHTML = navItems().map(([k, l, ic]) =>
     `<button class="nav-item" data-action="go" data-page="${k}">${icon(ic)}<span>${l}</span>${k === 'tasks' ? '<span class="count" id="nav-count"></span>' : ''}</button>`).join('')
+    + (isAdmin() ? `<button class="nav-item" data-action="broadcast">${icon('megaphone')}<span>Broadcast</span></button>` : '')
     + `<button class="nav-item" data-action="notifications" id="side-bell">${icon('bell')}<span>Notifications</span><span class="count"></span></button>`;
   $('#bottom-nav').innerHTML = navItems().map(([k, l, ic]) =>
     `<button data-action="go" data-page="${k}">${icon(ic, 'lg')}<span>${l}</span></button>`).join('') +
@@ -244,10 +246,10 @@ function renderShell() {
 
 async function loadData() {
   try {
-    const jobs = [api('GET', '/api/tasks')];
+    const jobs = [api('GET', '/api/tasks'), api('GET', '/api/broadcasts').catch(() => [])];
     if (isStaff()) jobs.push(api('GET', '/api/assignable'), api('GET', '/api/users'));
-    const [tasks, assignable = [], users = []] = await Promise.all(jobs);
-    state.tasks = tasks; state.assignable = assignable; state.users = users;
+    const [tasks, broadcasts, assignable = [], users = []] = await Promise.all(jobs);
+    state.tasks = tasks; state.assignable = assignable; state.users = users; state.broadcasts = broadcasts;
     const open = tasks.filter(isOpen).length;
     const nc = $('#nav-count'); if (nc) nc.textContent = open || '';
   } catch (e) { handleError(e); }
@@ -295,7 +297,7 @@ function statCards(T) {
 
 // Flagged to the managers and admins for being pending more than 3 working days.
 const flagTag = (t) => (t.flagged_at && isOpen(t) ? ` <span class="flag-tag" title="Pending more than 3 working days. The department's managers and the admins were told.">${icon('alert', 'sm')}Flagged</span>` : '');
-const notifIcon = (k) => (k === 'request' ? 'message' : k === 'file' ? 'clip' : k === 'stale' ? 'alert' : 'shield');
+const notifIcon = (k) => (k === 'request' ? 'message' : k === 'file' ? 'clip' : k === 'stale' ? 'alert' : k === 'broadcast' ? 'megaphone' : 'shield');
 const clipTag = (t) => (t.file_count ? ` <span class="clip-tag" title="${plural(t.file_count, 'file')} shared on this task">${icon('clip', 'sm')}${t.file_count}</span>` : '');
 const fileSize = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 const MAX_FILE_MB = 4;
@@ -439,14 +441,66 @@ function renderDashboard() {
       <div><h1>${greeting()}, ${esc(firstName(me.name))} <span class="wave">👋</span></h1><p>${esc(sub)}</p></div>
       <div class="head-actions">
         <button class="btn" data-action="download">${icon('download')} Download progress</button>
+        ${isAdmin() ? `<button class="btn" data-action="broadcast">${icon('megaphone')} Broadcast</button>` : ''}
         ${isStaff() ? `<button class="btn primary" data-action="new-task">${icon('plus')} Give a task</button>` : `<button class="btn" data-action="go" data-page="tasks">${icon('tasks')} Open my tasks</button>
         <button class="btn primary" data-action="new-task">${icon('plus')} Create task</button>`}
       </div>
     </div>
+    ${broadcastBanner()}
     ${statCards(T)}
     ${waitingCard}
     <div class="dash-grid">${main}${progressCard(T)}</div>
     ${extra}`;
+}
+
+// ---- broadcasts from the admins: shown on everyone's Home page until they close it (last 14 days)
+const hiddenBroadcasts = () => { try { return JSON.parse(localStorage.getItem('bc-hidden-' + state.me.id) || '[]'); } catch { return []; } };
+function broadcastBanner() {
+  const since = Date.now() - 14 * 864e5, hidden = hiddenBroadcasts();
+  const list = (state.broadcasts || []).filter((b) => !hidden.includes(b.id) && parseSql(b.created_at) > since).slice(0, 3);
+  return list.map((b) => `<div class="broadcast-banner">
+      <span class="bc-ic">${icon('megaphone')}</span>
+      <div class="bc-text"><div class="bc-from">Broadcast from ${esc(b.sender_name)} <span class="muted small">· ${esc(timeAgo(b.created_at))}</span></div><div class="bc-body">${esc(b.body)}</div></div>
+      <button class="icon-btn" data-action="hide-broadcast" data-id="${b.id}" title="Close" aria-label="Close this broadcast">${icon('x')}</button>
+    </div>`).join('');
+}
+async function openBroadcast() {
+  let list;
+  try { list = await api('GET', '/api/broadcasts'); } catch (e) { return handleError(e); }
+  openModal(`
+    ${modalHead('Broadcast', 'Your message goes to <b>everybody</b> in the tracker: admins, managers and employees.')}
+    <div class="modal-body">
+      <form id="bc-form" novalidate>
+        <textarea name="body" rows="4" maxlength="2000" placeholder="Type a message for everyone, e.g. The factory is closed on Friday for Diwali." aria-label="Broadcast message"></textarea>
+        <p class="form-error" id="form-error"></p>
+        <button type="submit" class="btn primary">${icon('send', 'sm')} Send to everyone</button>
+      </form>
+      <p class="label-sm" style="margin-top:22px">Sent before</p>
+      <div class="bc-list">${list.length ? list.map((b) => `<div class="bc-row" data-id="${b.id}">
+          <span class="bc-ic sm">${icon('megaphone', 'sm')}</span>
+          <div class="bc-text"><div class="bc-body">${esc(b.body)}</div><div class="muted small">${esc(b.sender_name)} · ${esc(timeAgo(b.created_at))}</div></div>
+          <button type="button" class="btn sm ghost" data-bc="delete" title="Remove for everyone">${icon('trash', 'sm')}</button>
+        </div>`).join('') : emptyInline('No broadcasts yet.')}</div>
+    </div>`, 'sm');
+  const err = $('#form-error');
+  $('#bc-form textarea').focus();
+  $('#bc-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); err.textContent = '';
+    const body = ev.target.body.value.trim();
+    if (!body) { err.textContent = 'Please type a message'; return; }
+    const btn = ev.target.querySelector('button[type=submit]'); btn.disabled = true;
+    try {
+      const r = await api('POST', '/api/broadcasts', { body });
+      toast(`Broadcast sent to ${(r.sent_to === 1 ? '1 person' : r.sent_to + ' people')} 📢`, 'megaphone');
+      closeModal(); await refresh();
+    } catch (e) { err.textContent = e.message; btn.disabled = false; }
+  });
+  $('.bc-list').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('[data-bc=delete]'); if (!b) return;
+    const id = b.closest('.bc-row').dataset.id;
+    if (!(await confirmDialog('Remove this broadcast?', 'It disappears for everybody, including from their notifications.', 'Remove'))) return openBroadcast();
+    try { await api('DELETE', `/api/broadcasts/${id}`); toast('Broadcast removed', 'check'); await refresh(); openBroadcast(); } catch (e) { handleError(e); }
+  });
 }
 
 function byUrgency(a, b) {
@@ -1577,7 +1631,7 @@ async function openNotifications() {
     ${modalHead('Notifications', isAdmin() ? 'New logins and every new request appear here.' : 'Replies and requests appear here.')}
     <div class="modal-body notif-list">
       ${n.items.length ? n.items.map((x) => `<button class="notif ${x.read_at ? '' : 'unread'}" data-action="open-notif" data-id="${x.id}" data-kind="${esc(x.kind)}" data-ref="${x.ref_id || ''}">
-        <span class="notif-ic ${x.kind === 'stale' ? 'stale' : ''}">${icon(notifIcon(x.kind))}</span>
+        <span class="notif-ic ${x.kind === 'stale' || x.kind === 'broadcast' ? x.kind : ''}">${icon(notifIcon(x.kind))}</span>
         <span><span class="notif-body">${esc(x.body)}</span><span class="muted small">${esc(timeAgo(x.created_at))}</span></span></button>`).join('')
       : emptyInline('Nothing new. You are all caught up.')}
     </div>
@@ -1680,6 +1734,12 @@ const actions = {
   'drawer-status': (el) => setStatus(Number(el.dataset.id), el.dataset.status),
   'edit-task': async () => { await loadData(); openTaskForm(state.drawerTask); },
   'notifications': () => openNotifications(),
+  'broadcast': () => openBroadcast(),
+  'hide-broadcast': (el) => {
+    const h = hiddenBroadcasts(); h.push(Number(el.dataset.id));
+    localStorage.setItem('bc-hidden-' + state.me.id, JSON.stringify(h.slice(-50)));
+    el.closest('.broadcast-banner').remove();
+  },
   'login-list': () => openLoginList(),
   'show-signup': () => { $('#login-error').textContent = ''; showAuth('signup-form'); },
   'show-login': () => { $('#signup-error').textContent = ''; showAuth('login-form'); },
@@ -1705,6 +1765,7 @@ const actions = {
     if (el.dataset.kind === 'request' && el.dataset.ref) openRequest(Number(el.dataset.ref));
     else if ((el.dataset.kind === 'login' || el.dataset.kind === 'signup') && isAdmin()) go('users');
     else if ((el.dataset.kind === 'file' || el.dataset.kind === 'stale') && el.dataset.ref) openTask(Number(el.dataset.ref));
+    else if (el.dataset.kind === 'broadcast') go('dashboard');
   },
   'new-request': () => openNewRequest(),
   'remove-file': async (el) => {

@@ -139,6 +139,13 @@ given, when it has no due date), the tracker flags it once:
 Working days are Monday to Saturday (Sunday off), counted in India time. Set `WORK_TIMEZONE`
 to use another time zone.
 
+## Broadcast (admins only)
+
+The 3 admins can send a message to **everybody** in the tracker: **Broadcast** in the sidebar or on
+the Home page. Everyone gets a notification straight away, and the message shows at the top of
+their Home page for 14 days (each person can close it). An admin can remove a broadcast; it then
+disappears for everybody. Managers and employees cannot send broadcasts.
+
 ## Login list in Google Sheets (admins only)
 
 On **People → Login list**, admins can download every account's name, login email, role, section, department,
