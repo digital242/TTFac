@@ -157,6 +157,14 @@ async function boot() {
 
 function renderAdminPick() {
   $('#login-username').placeholder = `name@${COMPANY()}`;
+  $('#signup-email').placeholder = `name@${COMPANY()}`;
+  $('#signup-section').innerHTML = options(state.meta.sections, '', 'Choose…');
+  $('#signup-dept').innerHTML = options(state.meta.departments, '', 'Choose…');
+}
+function showAuth(which) {
+  for (const id of ['login-form', 'signup-form', 'signup-done']) $('#' + id).classList.toggle('hidden', id !== which);
+  const first = $(`#${which} input, #${which} button`);
+  if (first) first.focus();
 }
 
 async function afterLogin(user) {
@@ -958,9 +966,10 @@ function renderUsersPage() {
 function renderUserResults() {
   const box = $('#user-results'); if (!box) return;
   const uf = state.uf; const q = uf.search.trim().toLowerCase();
-  const list = state.users.filter((u) =>
+  const list = state.users.filter((u) => u.approved !== false || isAdmin()).filter((u) =>
     (!uf.section || u.section === uf.section) && (!uf.role || u.role === uf.role) &&
     (!q || [u.name, u.username, u.department].some((v) => (v || '').toLowerCase().includes(q))));
+  list.sort((a, b) => (a.approved === false ? 0 : 1) - (b.approved === false ? 0 : 1));
   $('#user-count').textContent = `${plural(list.length, 'person')}`.replace('persons', 'people');
   if (!list.length) {
     box.innerHTML = `<div class="empty"><div class="empty-ic">${icon('users')}</div><h3>No one here yet</h3><p>${isAdmin() ? 'Add managers and employees so you can give them tasks.' : 'Ask an admin to add employees to your department.'}</p>${isAdmin() ? `<button class="btn primary" data-action="new-user">${icon('plus')} Add person</button>` : ''}</div>`;
@@ -975,9 +984,11 @@ function renderUserResults() {
       <td class="hide-sm">${esc(u.section || 'All')}</td>
       <td class="hide-sm">${esc(u.department || 'All')}</td>
       <td>${canTasks ? `${L.filter(isOpen).length} open${L.filter(isOverdue).length ? ` · <b>${L.filter(isOverdue).length} late</b>` : ''}` : '—'}</td>
-      <td class="hide-sm">${u.active ? 'Active' : '<span class="badge off">Switched off</span>'}</td>
+      <td class="hide-sm">${u.approved === false ? '<span class="badge wait">Waiting for approval</span>' : u.active ? 'Active' : '<span class="badge off">Switched off</span>'}</td>
       <td style="text-align:right;white-space:nowrap">
-        ${canTasks && u.active ? `<button class="btn sm" data-action="assign-to" data-id="${u.id}" title="Give a task">${icon('plus', 'sm')} Task</button>` : ''}
+        ${isAdmin() && u.approved === false ? `<button class="btn sm primary" data-action="approve-user" data-id="${u.id}">${icon('check', 'sm')} Approve</button>
+          <button class="btn sm ghost" data-action="reject-user" data-id="${u.id}" title="Turn down">${icon('x', 'sm')}</button>` : ''}
+        ${canTasks && u.active && u.approved !== false ? `<button class="btn sm" data-action="assign-to" data-id="${u.id}" title="Give a task">${icon('plus', 'sm')} Task</button>` : ''}
         ${isAdmin() && u.role !== 'admin' ? `<button class="btn sm ghost" data-action="edit-user" data-id="${u.id}" title="Edit">${icon('edit', 'sm')}</button>` : ''}
       </td>
     </tr>`;
@@ -1226,7 +1237,7 @@ async function pollNotifications(showToast) {
     const badge = n.unread ? `<span class="bell-n">${n.unread > 99 ? '99+' : n.unread}</span>` : '';
     $('#mobile-bell').innerHTML = icon('bell') + badge;
     const side = $('#side-bell'); if (side) side.innerHTML = `${icon('bell')}<span>Notifications</span><span class="count">${n.unread || ''}</span>`;
-    if (showToast && lastUnread !== null && n.unread > lastUnread && n.items[0] && !n.items[0].read_at) toast(n.items[0].body, n.items[0].kind === 'login' ? 'shield' : 'message');
+    if (showToast && lastUnread !== null && n.unread > lastUnread && n.items[0] && !n.items[0].read_at) toast(n.items[0].body, n.items[0].kind === 'request' ? 'message' : 'shield');
     lastUnread = n.unread;
   } catch (e) { if (e.status === 401) handleError(e); }
 }
@@ -1239,7 +1250,7 @@ async function openNotifications() {
     ${modalHead('Notifications', isAdmin() ? 'New logins and every new request appear here.' : 'Replies and requests appear here.')}
     <div class="modal-body notif-list">
       ${n.items.length ? n.items.map((x) => `<button class="notif ${x.read_at ? '' : 'unread'}" data-action="open-notif" data-id="${x.id}" data-kind="${esc(x.kind)}" data-ref="${x.ref_id || ''}">
-        <span class="notif-ic">${icon(x.kind === 'login' ? 'shield' : 'message')}</span>
+        <span class="notif-ic">${icon(x.kind === 'request' ? 'message' : 'shield')}</span>
         <span><span class="notif-body">${esc(x.body)}</span><span class="muted small">${esc(timeAgo(x.created_at))}</span></span></button>`).join('')
       : emptyInline('Nothing new. You are all caught up.')}
     </div>
@@ -1299,6 +1310,27 @@ $('#login-form').addEventListener('submit', async (ev) => {
   finally { btn.disabled = false; btn.textContent = 'Log in'; }
 });
 
+$('#signup-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const err = $('#signup-error'); err.textContent = '';
+  const d = Object.fromEntries(new FormData(ev.target));
+  d.username = String(d.username || '').trim().toLowerCase();
+  if (!d.name.trim()) { err.textContent = 'Please type your full name.'; return; }
+  if (!isCompanyEmail(d.username)) { err.textContent = `Please use your company email ending in @${COMPANY()}.`; return; }
+  if (!d.section || !d.department) { err.textContent = 'Please choose your section and department.'; return; }
+  if (d.password.length < 8 || !/[A-Za-z]/.test(d.password) || !/[0-9]/.test(d.password)) { err.textContent = 'Password needs at least 8 characters, with a letter and a number.'; return; }
+  if (d.password !== d.confirm_password) { err.textContent = 'The two passwords do not match.'; return; }
+  const btn = ev.target.querySelector('button[type=submit]');
+  btn.disabled = true; btn.textContent = 'Creating…';
+  try {
+    await api('POST', '/api/signup', d);
+    $('#login-username').value = d.username;
+    ev.target.reset();
+    showAuth('signup-done');
+  } catch (e) { err.textContent = e.message; }
+  finally { btn.disabled = false; btn.textContent = 'Create account'; }
+});
+
 $('#pw-form').addEventListener('submit', (ev) => submitPassword(ev, '#pw-error', async () => {
   ev.target.reset();
   const { user } = await api('GET', '/api/me');
@@ -1322,6 +1354,21 @@ const actions = {
   'edit-task': async () => { await loadData(); openTaskForm(state.drawerTask); },
   'notifications': () => openNotifications(),
   'login-list': () => openLoginList(),
+  'show-signup': () => { $('#login-error').textContent = ''; showAuth('signup-form'); },
+  'show-login': () => { $('#signup-error').textContent = ''; showAuth('login-form'); },
+  'approve-user': async (el) => {
+    try {
+      await api('PUT', `/api/users/${el.dataset.id}`, { approved: true });
+      toast('Approved. They can log in now.', 'check');
+      await loadData(); renderUserResults();
+    } catch (e) { handleError(e); }
+  },
+  'reject-user': async (el) => {
+    const u = state.users.find((x) => x.id === Number(el.dataset.id)); if (!u) return;
+    if (!(await confirmDialog('Turn down this account?', `${u.name} (${u.username}) will not be able to log in, and the account will be removed.`, 'Turn down'))) return;
+    try { await api('DELETE', `/api/users/${u.id}`); toast('Account removed', 'check'); await loadData(); renderUserResults(); }
+    catch (e) { handleError(e); }
+  },
   'download-logins': () => downloadLogins(),
   'sync-sheet': async () => { try { await api('POST', '/api/logins/sync', {}); toast('Sending the list to Google Sheets…', 'sheet'); setTimeout(() => { if (!$('#modal').classList.contains('hidden')) openLoginList(); }, 6000); } catch (e) { handleError(e); } },
   'read-all': async () => { await api('POST', '/api/notifications/read', {}).catch(() => {}); closeModal(); pollNotifications(); },
@@ -1329,7 +1376,7 @@ const actions = {
     await api('POST', '/api/notifications/read', { id: Number(el.dataset.id) }).catch(() => {});
     closeModal(); pollNotifications();
     if (el.dataset.kind === 'request' && el.dataset.ref) openRequest(Number(el.dataset.ref));
-    else if (el.dataset.kind === 'login' && isAdmin()) go('users');
+    else if ((el.dataset.kind === 'login' || el.dataset.kind === 'signup') && isAdmin()) go('users');
   },
   'new-request': () => openNewRequest(),
   'open-request': (el) => openRequest(Number(el.dataset.id)),

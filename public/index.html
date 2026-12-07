@@ -30,7 +30,7 @@
     </div>
     <form id="login-form" class="auth-form" autocomplete="on">
       <h2>Welcome back</h2>
-      <p class="muted">Log in with your company email and the password given by your admin.</p>
+      <p class="muted">Log in with your company email and password.</p>
       <div class="device-note hidden" id="device-note" role="note"></div>
       <label class="field">Company email
         <input name="username" id="login-username" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="120" placeholder="name@frpmanholecover.com">
@@ -44,7 +44,39 @@
       <p class="form-error" id="login-error" role="alert"></p>
       <button class="btn primary block lg" type="submit">Log in</button>
       <p class="muted small center">Forgot your password? Ask an admin to reset it.</p>
+      <p class="auth-switch">New here? <button type="button" class="link-btn" data-action="show-signup">Create an account</button></p>
     </form>
+    <form id="signup-form" class="auth-form hidden" autocomplete="on" novalidate>
+      <h2>Create your account</h2>
+      <p class="muted">Use your @frpmanholecover.com email. An admin will approve your account before you can log in.</p>
+      <label class="field">Full name
+        <input name="name" type="text" autocomplete="name" required maxlength="80" placeholder="Your full name">
+      </label>
+      <label class="field">Company email
+        <input name="username" id="signup-email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="80" placeholder="name@frpmanholecover.com">
+      </label>
+      <div class="grid-2">
+        <label class="field">Section<select name="section" id="signup-section" required></select></label>
+        <label class="field">Department<select name="department" id="signup-dept" required></select></label>
+      </div>
+      <label class="field">Password
+        <span class="pw-wrap">
+          <input name="password" id="signup-password" type="password" autocomplete="new-password" required minlength="8" placeholder="At least 8 characters, with a letter and a number">
+          <button type="button" class="pw-toggle" data-action="toggle-pw" data-target="signup-password">Show</button>
+        </span>
+      </label>
+      <label class="field">Confirm password
+        <input name="confirm_password" type="password" autocomplete="new-password" required placeholder="Type it again">
+      </label>
+      <p class="form-error" id="signup-error" role="alert"></p>
+      <button class="btn primary block lg" type="submit">Create account</button>
+      <p class="auth-switch">Already have an account? <button type="button" class="link-btn" data-action="show-login">Log in</button></p>
+    </form>
+    <div id="signup-done" class="auth-form hidden" role="status">
+      <h2>Account created ✅</h2>
+      <p class="muted">Thank you! An admin has been told about your new account. You can log in from a computer as soon as they approve it.</p>
+      <button class="btn primary block lg" type="button" data-action="show-login">Back to log in</button>
+    </div>
   </div>
 </section>
 

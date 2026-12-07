@@ -613,3 +613,11 @@ select { appearance: none; padding-right: 34px; cursor: pointer; background: var
   .hide-xs { display: none; }
 }
 @media (max-width: 1024px) { .shell::after { left: -200px; } }
+
+/* sign-up */
+.auth-switch { margin-top: 14px; text-align: center; font-size: 14px; color: var(--muted, #5b6b8c); }
+.link-btn { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--navy); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.link-btn:hover { color: var(--navy-700, var(--navy)); }
+.badge.wait { background: #fff4d6; color: #7a5200; border: 1px solid #f1d58a; }
+#signup-form .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 520px) { #signup-form .grid-2 { grid-template-columns: 1fr; } }
