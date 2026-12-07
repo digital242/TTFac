@@ -26,7 +26,7 @@ Each manager and employee belongs to one section (Office or Factory) and one dep
   **Needs a person** until that department's manager taps **Assign** and types who should do it.
 - **Type a name** to choose who does a task. Matching people appear as you type; use the arrow keys and Enter, or click.
 - **Download progress** as a PDF or a Google Sheets file (.xlsx). Employees get their own report,
-  managers their own or their team's, and admins everyone's, with section, department, person and time-period filters.
+  managers their own or their team's, and admins everyone's, with section, department, person and time-period filters (all time, this month, last month, last 7 or 30 days, or **custom dates**).
   To open the .xlsx in Google Sheets: sheets.google.com → Blank → File → Import → Upload.
 - **Requests**: anyone can raise a request to another department (for example Store or Purchase) and chat about it.
   Only the person who raised it, the managers of that department, and the three admins can see it.
@@ -38,7 +38,7 @@ Each manager and employee belongs to one section (Office or Factory) and one dep
 
 ## Run it
 
-Requires Node.js 22.5 or newer. Run `npm install` once (needed only for the built-in Ask Claude and the Netlify function).
+Requires Node.js 22.5 or newer. The normal server needs no packages; `npm install` is only needed for the Netlify function.
 
 ```bash
 npm start
@@ -69,7 +69,6 @@ Optional settings go under **Site configuration → Environment variables**:
   Without it, a key is generated and kept with the data.
 - `GOOGLE_SHEET_WEBHOOK` and `GOOGLE_SHEET_SECRET`: turn on the live Google Sheet (see below).
 - `ALLOWED_IPS`: only let these addresses open the site.
-- `ANTHROPIC_API_KEY`: turns on **Ask Claude** (see below).
 
 Good to know on Netlify:
 - The per-IP request limit counts per Netlify machine, and Netlify's own network protection covers floods.
@@ -112,34 +111,6 @@ At most 5 accounts can be created per hour from one network.
 
 Note: the phone check uses the browser's device information. It stops normal phone use, but a determined person
 can make a phone browser pretend to be a computer, so treat it as a rule, not a hard lock.
-
-## Ask Claude (AI helper)
-
-There are two ways to use it, and both are in the **Ask Claude** panel:
-
-**1. Each person's own Claude (no setup for the company).** People log in to claude.ai with their own company email.
-**Open in my Claude** opens claude.ai in a new tab with their question, a short guide about Thermodrain and their own
-open tasks already filled in (also copied, so they can paste it). **Set up my Claude** shows a one-time guide: make a
-Claude Project called *Thermodrain work* and paste the given instructions, so their Claude always works this way.
-If the company has no Claude API key, this is how Ask Claude works.
-
-**2. Built-in Claude (answers inside the tracker).** Needs a company Claude API key, see below.
-
-Everyone gets an **Ask Claude** button (bottom right, and in the side menu). With the built-in Claude, it can see the tasks that person can see,
-and helps them plan their day, write clear task details, draft requests and messages, and explain things simply.
-It answers in English, Hindi or Gujarati. It does not change anything in the tracker by itself.
-
-To turn it on, get a Claude API key at [platform.claude.com](https://platform.claude.com) and set it as
-`ANTHROPIC_API_KEY` (Netlify: **Site configuration → Environment variables**; normal server: an environment variable), then deploy again.
-The key stays on the server and is never sent to the browser.
-
-- Model: Claude Opus 5.5 (`claude-opus-5-5`), set to quick answers. Change it with `ASSISTANT_MODEL` if you want.
-- Limit: 40 questions per person per hour (`ASSISTANT_PER_HOUR` to change it).
-- Cost: billed by Anthropic per use. A typical question with a full task list is a few thousand words of input,
-  so it costs a few cents at most; check usage in the Claude Console.
-- What is sent: the question, the chat so far, and that person's visible tasks (titles, details, status, dates, names).
-  Questions are not stored in the tracker; only a count is kept for the hourly limit.
-- On the normal Node server, run `npm install` once to get the Claude package.
 
 ## Login list in Google Sheets (admins only)
 

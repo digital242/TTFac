@@ -12,7 +12,6 @@ const ICONS = {
   calendar: '<rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/>',
   clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
   check: '<path d="M20 6L9 17l-5-5"/>',
-  sparkle: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
   checkCircle: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/>',
   alert: '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
@@ -49,8 +48,6 @@ const NEXT_STEP = { Pending: ['In Progress', 'Start', 'play'], 'In Progress': ['
 
 /* ================================================================ state & utils */
 const state = {
-  ai: [],            // Ask Claude conversation (this visit only)
-  aiBusy: false,
   me: null, meta: null, page: 'dashboard',
   tasks: [], users: [], assignable: [],
   view: localStorage.getItem('tt_view') || 'board',
@@ -144,10 +141,7 @@ function handleError(e) {
 }
 
 /* ================================================================ views */
-function show(view) {
-  for (const id of ['login-view', 'pw-view', 'app-view']) $('#' + id).classList.toggle('hidden', id !== view);
-  if (view !== 'app-view') $('#ai-fab').classList.add('hidden');
-}
+function show(view) { for (const id of ['login-view', 'pw-view', 'app-view']) $('#' + id).classList.toggle('hidden', id !== view); }
 
 async function boot() {
   try { state.meta = await api('GET', '/api/meta'); } catch { toast('Cannot reach the server', 'alert'); return; }
@@ -196,7 +190,6 @@ function renderShell() {
   const me = state.me;
   $('#side-nav').innerHTML = navItems().map(([k, l, ic]) =>
     `<button class="nav-item" data-action="go" data-page="${k}">${icon(ic)}<span>${l}</span>${k === 'tasks' ? '<span class="count" id="nav-count"></span>' : ''}</button>`).join('')
-    + `<button class="nav-item ai-nav" data-action="ask-claude">${icon('sparkle')}<span>Ask Claude</span></button>`
     + `<button class="nav-item" data-action="notifications" id="side-bell">${icon('bell')}<span>Notifications</span><span class="count"></span></button>`;
   $('#bottom-nav').innerHTML = navItems().map(([k, l, ic]) =>
     `<button data-action="go" data-page="${k}">${icon(ic, 'lg')}<span>${l}</span></button>`).join('') +
@@ -206,8 +199,6 @@ function renderShell() {
     <button class="nav-item" data-action="change-password">${icon('key')}<span>Change password</span></button>
     <button class="nav-item" data-action="logout">${icon('logout')}<span>Log out</span></button>`;
   $('#mobile-avatar').innerHTML = avatar(me.name);
-  $('#ai-fab').classList.remove('hidden');
-  $('#ai-fab').innerHTML = `${icon('sparkle')}<span>Ask Claude</span>`;
   $('#mobile-bell').innerHTML = icon('bell');
   lastUnread = null;
   pollNotifications();
@@ -584,7 +575,6 @@ async function openTask(id, silent) {
   try { t = await api('GET', `/api/tasks/${id}`); } catch (e) { return handleError(e); }
   state.openTaskId = id; state.openRequestId = null;
   const d = dueInfo(t);
-  $("#drawer-panel").classList.remove("ai-panel");
   $('#drawer-panel').innerHTML = `
     <div class="drawer-top"><span class="tid">Task #${t.id}</span><button class="icon-btn" data-action="close-drawer" aria-label="Close">${icon('x')}</button></div>
     <div class="drawer-body">
@@ -637,119 +627,7 @@ async function openTask(id, silent) {
     catch (e) { handleError(e); }
   });
 }
-/* ---------------------------------------------------------------- Ask Claude */
-const AI_IDEAS = [
-  'What should I work on first today?',
-  'Which of my tasks are late or due soon?',
-  'Help me write a clear task description',
-  'Draft a polite request to another department',
-];
-function aiText(t) { // safe, simple formatting: **bold** and bullet lines
-  return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^(\s*)[-*] /gm, '$1• ');
-}
-/* Use your own Claude (claude.ai): open it with the person's work already loaded, or copy a
-   one-time setup they paste into a Claude Project so their own Claude works like this helper. */
-const CLAUDE_GUIDE = `You are my work assistant at Thermodrain (Thermoset Poly Products, frpmanholecover.com), which makes FRP/GRP manhole covers, gratings and chambers.
-The company has two sections, Office and Factory, and ten departments: HR, Store, Purchase, Export, Account, Finance, Production, Marketing, Digital Marketing, Operation.
-We track work in the Thermodrain Task Tracker: admins give tasks to people or to a department, a department's managers pick the person, and people raise requests to other departments.
-Task statuses are Pending, In Progress, On Hold and Completed. Priorities are Low, Medium, High and Urgent.
-Help me get my work done: plan my day, decide what to do first, break big tasks into steps, write clear task titles and descriptions, draft requests, replies, emails and short reports.
-When I paste my task list, use it, and name tasks by title and #number. Do not invent dates, names or numbers.
-Keep answers short and practical, in plain words, and reply in the language I write in (English, Hindi or Gujarati).`;
-function myWorkForClaude(maxTasks = 60) {
-  const me = state.me;
-  const who = me.role === 'admin' ? `${me.name}, admin (I see every task)` : `${me.name}, ${me.role} in ${me.section} · ${me.department}`;
-  const open = state.tasks.filter(isOpen).sort((a, b) => (a.due_date || '9999') < (b.due_date || '9999') ? -1 : 1);
-  const line = (t) => `- #${t.id} "${t.title}" | ${t.status} | ${t.priority}${t.due_date ? ` | due ${t.due_date}` : ''} | ${t.section} · ${t.department} | ${t.assignee_name || 'no person yet'}`
-    + (t.description ? `\n  ${String(t.description).replace(/\s+/g, ' ').slice(0, 160)}` : '');
-  return `About me: ${who}. Today is ${todayStr()}.\nMy open tasks (${open.length}${open.length > maxTasks ? `, first ${maxTasks}` : ''}):\n`
-    + (open.slice(0, maxTasks).map(line).join('\n') || '(none)');
-}
-async function openMyClaude(question) { // opens claude.ai in a new tab with the person's work filled in
-  question = String(question || '').trim() || 'What should I work on first today?';
-  let text = `${CLAUDE_GUIDE}\n\n${myWorkForClaude()}\n\nMy question: ${question}`;
-  let url = `https://claude.ai/new?q=${encodeURIComponent(text)}`;
-  if (url.length > 7500) { // very long lists: send a shorter list in the link, full text on the clipboard
-    url = `https://claude.ai/new?q=${encodeURIComponent(`${CLAUDE_GUIDE}\n\n${myWorkForClaude(15)}\n\nMy question: ${question}`).slice(0, 7400)}`;
-  }
-  window.open(url, '_blank', 'noopener');   // before any await, so pop-up blockers allow it
-  await copyText(text, null);
-  toast('Opening your Claude… (also copied, so you can paste it with Ctrl+V)', 'sparkle');
-}
-function openClaudeSetup() {
-  openModal(`
-    ${modalHead('Set up your own Claude for work', 'Do this once. Your Claude will then help you the same way as here.')}
-    <div class="modal-body">
-      <ol class="steps">
-        <li>Open <b>claude.ai</b> and log in with your company email (<b>${esc(state.me.username)}</b>).</li>
-        <li>Click <b>Projects → New project</b> and name it <b>Thermodrain work</b>.</li>
-        <li>Click <b>Set project instructions</b>, paste the text below, and save.</li>
-        <li>Each day, click <b>Open in my Claude</b> in the tracker, or paste your tasks into a chat in that project.</li>
-      </ol>
-      <label class="field">Instructions to paste<textarea id="claude-setup-text" readonly rows="9">${esc(CLAUDE_GUIDE)}</textarea></label>
-    </div>
-    <div class="modal-foot">
-      <button type="button" class="btn" data-action="close-modal">Close</button>
-      <button type="button" class="btn" data-action="copy-claude-setup">${icon('copy')} Copy instructions</button>
-      <a class="btn primary" href="https://claude.ai/projects" target="_blank" rel="noopener">${icon('sparkle')} Open claude.ai</a>
-    </div>`);
-}
-
-function openAssistant() {
-  state.openTaskId = null; state.openRequestId = null;
-  const msgs = state.ai.map((m) => m.role === 'user'
-    ? `<div class="msg me"><div class="msg-bubble"><div class="body">${esc(m.content)}</div></div></div>`
-    : `<div class="msg ai">${`<span class="ai-badge">${icon('sparkle', 'sm')}</span>`}<div class="msg-bubble"><div class="meta"><b>Claude</b></div><div class="body">${aiText(m.content)}</div></div></div>`).join('');
-  $('#drawer-panel').innerHTML = `
-    <div class="drawer-top"><span class="tid">${icon('sparkle', 'sm')} Ask Claude</span>
-      <span>${state.ai.length ? `<button class="btn sm ghost" data-action="ai-clear">New chat</button>` : ''}<button class="icon-btn" data-action="close-drawer" aria-label="Close">${icon('x')}</button></span></div>
-    <div class="drawer-body ai-body">
-      ${state.ai.length ? '' : `<div class="ai-hello"><span class="ai-badge lg">${icon('sparkle')}</span>
-        <h2>Hi ${esc(state.me.name.split(' ')[0])}, how can I help?</h2>
-        <p class="muted">${state.meta.assistant
-          ? 'I can see the tasks you can see. I can help you plan your day, write task details, and draft requests and messages. I don\'t change anything in the tracker myself.'
-          : 'Ask in <b>your own Claude</b> (claude.ai). Your question opens there with your tasks already filled in, so Claude knows your work.'}</p>
-        <div class="ai-ideas">${AI_IDEAS.map((q) => `<button class="chip" data-action="${state.meta.assistant ? 'ai-idea' : 'ai-idea-own'}">${esc(q)}</button>`).join('')}</div></div>`}
-      <div class="chat" id="ai-chat">${msgs}${state.aiBusy ? `<div class="msg ai"><span class="ai-badge">${icon('sparkle', 'sm')}</span><div class="msg-bubble"><div class="typing"><i></i><i></i><i></i></div></div></div>` : ''}</div>
-    </div>
-    <form class="comment-box ai-box" id="ai-form">
-      <textarea name="q" maxlength="4000" ${state.meta.assistant ? 'required' : ''} placeholder="Ask anything about your work…" aria-label="Ask Claude" ${state.aiBusy ? 'disabled' : ''}></textarea>
-      <button class="btn primary" type="submit" aria-label="${state.meta.assistant ? 'Send' : 'Open in my Claude'}" ${state.aiBusy ? 'disabled' : ''}>${icon('send')}</button>
-    </form>
-    <div class="ai-own">
-      <button type="button" class="btn sm" data-action="open-my-claude">${icon('sparkle', 'sm')} Open in my Claude</button>
-      <button type="button" class="btn sm ghost" data-action="claude-setup">Set up my Claude</button>
-    </div>
-    <p class="ai-note">${state.meta.assistant ? 'Claude can make mistakes. Check important details.' : 'Uses your own claude.ai account. Log in there with your company email.'}</p>`;
-  if ($('#drawer').classList.contains('hidden')) { $('#drawer').classList.remove('hidden'); $('#drawer').setAttribute('aria-hidden', 'false'); }
-  $('#drawer-panel').classList.add('ai-panel');
-  const last = $('#ai-chat').lastElementChild; if (last) last.scrollIntoView({ block: 'end' });
-  const ta = $('#ai-form textarea');
-  if (!state.aiBusy) ta.focus();
-  ta.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); $('#ai-form').requestSubmit(); } });
-  $('#ai-form').addEventListener('submit', (ev) => {
-    ev.preventDefault();
-    if (state.meta.assistant) askClaude(ta.value); else { openMyClaude(ta.value); ta.value = ''; }
-  });
-}
-async function askClaude(text) {
-  text = String(text || '').trim();
-  if (!text || state.aiBusy) return;
-  state.ai.push({ role: 'user', content: text });
-  state.aiBusy = true; openAssistant();
-  try {
-    const { reply, cut } = await api('POST', '/api/assistant', { messages: state.ai.slice(-20) });
-    state.ai.push({ role: 'assistant', content: reply + (cut ? '\n\n(The answer was cut short. Ask me to continue.)' : '') });
-  } catch (e) {
-    state.ai.pop();
-    if (e.status === 401) { state.aiBusy = false; return handleError(e); }
-    toast(e.message, 'alert');
-  }
-  state.aiBusy = false;
-  if (!$('#drawer').classList.contains('hidden') && $('#ai-form')) openAssistant();
-}
-
-function closeDrawer() { $('#drawer-panel').classList.remove('ai-panel'); $('#drawer').classList.add('hidden'); $('#drawer').setAttribute('aria-hidden', 'true'); state.openTaskId = null; state.openRequestId = null; }
+function closeDrawer() { $('#drawer').classList.add('hidden'); $('#drawer').setAttribute('aria-hidden', 'true'); state.openTaskId = null; state.openRequestId = null; }
 
 /* ================================================================ modals */
 function openModal(html, size = '') {
@@ -1004,7 +882,7 @@ function openDownload() {
   const me = state.me; const admin = isAdmin(); const mgr = isManager();
   const dl = { scope: admin ? 'all' : 'me', period: 'all', format: 'pdf', section: '', department: '', person: '' };
   const people = admin ? state.users.filter((u) => u.role !== 'admin') : state.users.filter((u) => u.role === 'employee');
-  const periods = [['all', 'All time'], ['month', 'This month'], ['last_month', 'Last month'], ['7', 'Last 7 days'], ['30', 'Last 30 days']];
+  const periods = [['all', 'All time'], ['month', 'This month'], ['last_month', 'Last month'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['custom', 'Custom dates']];
   openModal(`
     ${modalHead('Download progress', admin ? 'Get a report for everyone, a section, a department or one person.' : mgr ? 'Get your own progress or your team\'s.' : 'Get a report of your tasks and how you are doing.')}
     <form id="dl-form" novalidate>
@@ -1021,8 +899,13 @@ function openDownload() {
         ${admin || mgr ? `<div class="field ${mgr ? 'hidden' : ''}" id="dl-person">One person only? <span class="hint">optional — leave empty for everyone</span>
           ${pickerHtml('dl-picker', { placeholder: 'Type a name…', name: 'person' })}</div>` : ''}
         <div class="field">Time period
-          <div class="pills">${periods.map(([v, l]) => `<label class="pill"><input type="radio" name="period" value="${v}" ${v === 'all' ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+          <div class="pills">${periods.map(([v, l]) => `<label class="pill"><input type="radio" name="period" value="${v}" ${v === 'all' ? 'checked' : ''}><span>${v === 'custom' ? icon('calendar', 'sm') : ''}${l}</span></label>`).join('')}</div>
         </div>
+        <div class="grid-2 hidden" id="dl-custom">
+          <label class="field">From<input type="date" name="from" id="dl-from" max="${todayStr()}" value="${plusDays(-30)}"></label>
+          <label class="field">To<input type="date" name="to" id="dl-to" max="${todayStr()}" value="${todayStr()}"></label>
+        </div>
+        <p class="muted small dl-period-note">Tasks are counted by the day they were created.</p>
         <div class="field">File type
           <div class="fmt-cards">
             <label class="fmt"><input type="radio" name="format" value="pdf" checked><span>${icon('pdf', 'lg')}<b>PDF</b><small>Ready to print or share on WhatsApp</small></span></label>
@@ -1038,6 +921,11 @@ function openDownload() {
     </form>`);
   mountPicker('dl-picker', people);
   const form = $('#dl-form');
+  form.addEventListener('change', (ev) => {
+    if (ev.target.name !== 'period') return;
+    $('#dl-custom').classList.toggle('hidden', ev.target.value !== 'custom');
+    if (ev.target.value === 'custom') $('#dl-from').focus();
+  });
   $$('.dl-scope button', form).forEach((b) => b.addEventListener('click', () => {
     dl.scope = b.dataset.scope;
     $$('.dl-scope button', form).forEach((x) => x.classList.toggle('active', x === b));
@@ -1050,7 +938,12 @@ function openDownload() {
     if (picker && !$('#dl-person').classList.contains('hidden') && $('.combo-input', picker).value.trim() && !picker.matchTyped()) {
       $('#form-error').textContent = 'Pick the person from the list, or clear the name to include everyone'; return;
     }
+    if (fd.period === 'custom') {
+      if (!fd.from || !fd.to) { $('#form-error').textContent = 'Please choose both a start date and an end date'; return; }
+      if (fd.from > fd.to) { $('#form-error').textContent = 'The start date must be before the end date'; return; }
+    }
     const q = new URLSearchParams({ scope: dl.scope, period: fd.period, format: fd.format });
+    if (fd.period === 'custom') { q.set('from', fd.from); q.set('to', fd.to); }
     if (admin) { if (fd.section) q.set('section', fd.section); if (fd.department) q.set('department', fd.department); }
     const pid = picker ? $('input[type=hidden]', picker).value : '';
     if (pid && dl.scope !== 'me') q.set('person', pid);
@@ -1264,13 +1157,13 @@ function showCredentials(name, username, password, reset) {
     </div>`, 'sm');
   $('#copy-cred').onclick = () => copyText(text);
 }
-async function copyText(text, msg = 'Copied — paste it in WhatsApp or email') {
+async function copyText(text) {
   try { await navigator.clipboard.writeText(text); }
   catch {
     const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
     try { document.execCommand('copy'); } catch { /* ignore */ } ta.remove();
   }
-  if (msg) toast(msg, 'copy');
+  toast('Copied — paste it in WhatsApp or email', 'copy');
 }
 
 /* ================================================================ requests between departments */
@@ -1365,7 +1258,6 @@ async function openRequest(id, silent) {
   let r;
   try { r = await api('GET', `/api/requests/${id}`); } catch (e) { return handleError(e); }
   state.openTaskId = null; state.openRequestId = id;
-  $("#drawer-panel").classList.remove("ai-panel");
   $('#drawer-panel').innerHTML = `
     <div class="drawer-top"><span class="tid">Request #${r.id}</span><button class="icon-btn" data-action="close-drawer" aria-label="Close">${icon('x')}</button></div>
     <div class="drawer-body">
@@ -1517,7 +1409,7 @@ $('#pw-form').addEventListener('submit', (ev) => submitPassword(ev, '#pw-error',
 
 const actions = {
   'go': (el) => { closeAll(); go(el.dataset.page); },
-  'logout': async () => { await api('POST', '/api/logout').catch(() => {}); state.me = null; state.ai = []; closeAll(); show('login-view'); },
+  'logout': async () => { await api('POST', '/api/logout').catch(() => {}); state.me = null; closeAll(); show('login-view'); },
   'account': () => openAccount(),
   'change-password': () => openPasswordModal(),
   'close-modal': () => closeModal(),
@@ -1531,17 +1423,6 @@ const actions = {
   'edit-task': async () => { await loadData(); openTaskForm(state.drawerTask); },
   'notifications': () => openNotifications(),
   'login-list': () => openLoginList(),
-  'ask-claude': () => openAssistant(),
-  'ai-idea': (el) => askClaude(el.textContent),
-  'ai-idea-own': (el) => openMyClaude(el.textContent),
-  'open-my-claude': () => {
-    const ta = $('#ai-form textarea'); const typed = ta ? ta.value : '';
-    const lastQ = [...state.ai].reverse().find((m) => m.role === 'user');
-    openMyClaude(typed || (lastQ && lastQ.content) || '');
-  },
-  'claude-setup': () => { closeDrawer(); openClaudeSetup(); },
-  'copy-claude-setup': () => copyText(CLAUDE_GUIDE, 'Copied. Paste it into your Claude project instructions.'),
-  'ai-clear': () => { state.ai = []; openAssistant(); },
   'show-signup': () => { $('#login-error').textContent = ''; showAuth('signup-form'); },
   'show-login': () => { $('#signup-error').textContent = ''; showAuth('login-form'); },
   'approve-user': async (el) => {

@@ -12,10 +12,6 @@ import { getStore } from '@netlify/blobs';
 import app from '../../lib/app.js';
 import sec from '../../lib/security.js';
 import logins from '../../lib/logins.js';
-import assistant from '../../lib/assistant.js';
-import Anthropic from '@anthropic-ai/sdk';   // imported here so Netlify packs it with the function
-
-assistant.useSdk(Anthropic);
 
 sec.setHttps(true);          // Netlify always serves HTTPS: secure cookies + HSTS
 logins.setServerless(true);  // send the Google Sheet update after the reply instead of on a timer
@@ -64,7 +60,6 @@ function run(request, body, ip) {
       setHeader(k, v) { this.headers[k] = v; },
       writeHead(status, headers = {}) { this.statusCode = status; for (const [k, v] of Object.entries(headers)) this.setHeader(k, v); return this; },
       end(data) { resolve({ status: this.statusCode, headers: this.headers, body: data }); return this; },
-      onLater(later) { resolve({ later }); },   // e.g. Ask Claude: answered after the database is saved
     };
     Promise.resolve(app.handle(req, res)).catch(reject);
   });
@@ -83,11 +78,7 @@ export default async (request, context) => {
   const hasBody = !['GET', 'HEAD'].includes(request.method);
   const body = hasBody ? Buffer.from(await request.arrayBuffer()) : null;
   if (body && body.length > 1e6) return Response.json({ error: 'Request too large' }, { status: 413 });
-  const out = await exclusive(() => handle(request, body, context));
-  if (out instanceof Response) return out;
-  // Slow work that does not touch the database (Ask Claude) runs outside the queue.
-  const done = await app.finishLater(out.later);
-  return new Response(JSON.stringify(done.body), { status: done.status, headers: app.laterHeaders() });
+  return exclusive(() => handle(request, body, context));
 };
 
 async function handle(request, body, context) {
@@ -105,7 +96,6 @@ async function handle(request, body, context) {
     if (saved) {
       const sync = logins.takePendingSync();
       if (sync) { if (context.waitUntil) context.waitUntil(sync()); else await sync(); }
-      if (out.later) return out;
       const headers = new Headers();
       for (const [k, v] of Object.entries(out.headers)) headers.set(k, String(v));
       return new Response(request.method === 'HEAD' ? null : out.body ?? null, { status: out.status, headers });
