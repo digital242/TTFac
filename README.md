@@ -119,6 +119,15 @@ At most 5 accounts can be created per hour from one network.
 Note: the phone check uses the browser's device information. It stops normal phone use, but a determined person
 can make a phone browser pretend to be a computer, so treat it as a rule, not a hard lock.
 
+## Files on tasks
+
+Open any task and use **Files → Attach a file** (or attach files while creating the task) to share drawings,
+photos, PDFs or sheets — up to 4 MB each, 25 per task. Everyone who can see the task can download them from the
+task; nobody else can. The person who shared a file, the task's creator and the admins can remove it. When a file is
+shared, the other people on the task get a notification. Files are stored next to the database: in
+`data/files/` on your own server, or in the `thermodrain-files` Netlify Blobs store online. Deleting a task deletes
+its files.
+
 ## Login list in Google Sheets (admins only)
 
 On **People → Login list**, admins can download every account's name, login email, role, section, department,

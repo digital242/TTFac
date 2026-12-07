@@ -23,6 +23,7 @@ const ICONS = {
   office: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/>',
   factory: '<path d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z"/><path d="M17 18h1M12 18h1M7 18h1"/>',
   globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
+  clip: '<path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
   layers: '<path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5M2 12l10 5 10-5"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/>',
   trash: '<path d="M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
@@ -283,13 +284,35 @@ function statCards(T) {
     </button>`).join('')}</div>`;
 }
 
+const clipTag = (t) => (t.file_count ? ` <span class="clip-tag" title="${plural(t.file_count, 'file')} shared on this task">${icon('clip', 'sm')}${t.file_count}</span>` : '');
+const fileSize = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+const MAX_FILE_MB = 4;
+function readAsBase64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''));
+    r.onerror = () => reject(new Error(`Could not read “${file.name}”`));
+    r.readAsDataURL(file);
+  });
+}
+// Upload files to a task one by one. Returns how many were shared.
+async function uploadFiles(taskId, files) {
+  let ok = 0;
+  for (const f of files) {
+    if (f.size > MAX_FILE_MB * 1048576) { toast(`“${f.name}” is too big. Files can be up to ${MAX_FILE_MB} MB.`, 'alert'); continue; }
+    if (!f.size) { toast(`“${f.name}” is empty`, 'alert'); continue; }
+    try { await api('POST', `/api/tasks/${taskId}/files`, { name: f.name, type: f.type, data: await readAsBase64(f) }); ok++; }
+    catch (e) { toast(e.message, 'alert'); }
+  }
+  return ok;
+}
 function taskLine(t) {
   const who = state.me.role === 'employee' ? `From ${t.assigner_name}` : needsPerson(t) ? 'Needs a person' : t.assignee_name;
   const step = NEXT_STEP[t.status];
   const mine = t.assigned_to === state.me.id || isAdmin() || t.assigned_by === state.me.id;
   return `<div class="task-line" data-action="open-task" data-id="${t.id}">
     <span class="bar p-${cls(t.priority)}"></span>
-    <div class="info"><div class="t">${esc(t.title)}</div><div class="s">${esc(who)} · ${esc(t.department)}</div></div>
+    <div class="info"><div class="t">${esc(t.title)}${clipTag(t)}</div><div class="s">${esc(who)} · ${esc(t.department)}</div></div>
     ${dueChip(t)}
     ${needsPerson(t) && canPickPerson(t) ? `<button class="quick solid" data-action="pick-person" data-id="${t.id}">${icon('user', 'sm')}Assign</button>`
       : step && mine ? `<button class="quick" data-action="quick-status" data-id="${t.id}" data-status="${step[0]}">${icon(step[2], 'sm')}${step[1]}</button>` : ''}
@@ -575,7 +598,7 @@ function taskCard(t) {
   const who = state.me.role === 'employee' ? person(t.assigner_name, 'gave this task') : assigneeCell(t, t.section);
   return `<article class="tcard ${isOpen(t) ? '' : 'is-done'}" draggable="true" data-action="open-task" data-id="${t.id}">
     <div class="tcard-top"><span class="badge p-${cls(t.priority)}">${icon('flag', 'sm')}${esc(t.priority)}</span><span class="tag">${esc(t.department)}</span></div>
-    <h4>${esc(t.title)}</h4>
+    <h4>${esc(t.title)}${clipTag(t)}</h4>
     ${dueChip(t)}
     <div class="tcard-foot">${who}
       ${needsPerson(t) && canPickPerson(t) ? `<button class="quick solid" data-action="pick-person" data-id="${t.id}">${icon('user', 'sm')}Assign</button>`
@@ -598,7 +621,7 @@ function listHtml(list) {
   const emp = state.me.role === 'employee';
   const rows = [...list].sort((a, b) => (isOpen(b) - isOpen(a)) || byUrgency(a, b)).map((t) => `
     <tr class="clickable" data-action="open-task" data-id="${t.id}">
-      <td><div class="t">${esc(t.title)}</div><div class="s">${esc(t.section)} · ${esc(t.department)}</div></td>
+      <td><div class="t">${esc(t.title)}${clipTag(t)}</div><div class="s">${esc(t.section)} · ${esc(t.department)}</div></td>
       <td class="hide-sm">${emp ? person(t.assigner_name, cap(t.assigner_role)) : assigneeCell(t, cap(t.assignee_role))}</td>
       <td class="hide-sm"><span class="badge p-${cls(t.priority)}">${esc(t.priority)}</span></td>
       <td>${dueChip(t)}</td>
@@ -645,9 +668,18 @@ async function openTask(id, silent) {
       </div>
       <p class="label-sm">Details</p>
       ${t.description ? `<div class="desc">${esc(t.description)}</div>` : `<p class="muted" style="margin:0 0 22px">No extra details were added.</p>`}
+      <div class="files-head"><p class="label-sm">${icon('clip', 'sm')} Files</p>
+        <label class="btn sm" id="file-add-btn">${icon('plus', 'sm')} Attach a file<input type="file" id="file-input" multiple hidden></label></div>
+      <div class="file-list">${t.files.length ? t.files.map((f) => `<div class="file-row">
+          <span class="file-ic">${icon(/pdf/.test(f.type) ? 'pdf' : /sheet|excel|csv/.test(f.type) ? 'sheet' : 'clip', 'sm')}</span>
+          <div class="file-info"><a href="/api/files/${f.id}" download="${esc(f.name)}" class="file-name">${esc(f.name)}</a>
+            <div class="muted small">${esc(fileSize(f.size))} · ${esc(f.uploaded_by_name)} · ${esc(timeAgo(f.created_at))}</div></div>
+          <a class="btn sm ghost" href="/api/files/${f.id}" download="${esc(f.name)}" title="Download">${icon('download', 'sm')}</a>
+          ${f.can_remove ? `<button class="btn sm ghost" data-action="remove-file" data-id="${f.id}" data-task="${t.id}" data-name="${esc(f.name)}" title="Remove">${icon('trash', 'sm')}</button>` : ''}
+        </div>`).join('') : `<p class="muted small file-empty">No files yet. Attach drawings, photos, PDFs or sheets for this task (up to ${MAX_FILE_MB} MB each) — everyone on the task can download them here.</p>`}</div>
       <p class="label-sm">Updates &amp; comments</p>
       <div class="timeline">${t.comments.length ? t.comments.map((c) => {
-        const sys = /^(Status changed:|Assigned to |Given to the )/.test(c.body);
+        const sys = /^(Status changed:|Assigned to |Given to the |📎 Shared a file: |Removed the file: )/.test(c.body);
         return `<div class="tl-item ${sys ? 'system' : ''}">${avatar(c.user_name, 'sm')}<div class="bubble">
           <div class="meta"><b>${esc(c.user_name)}</b> · ${esc(timeAgo(c.created_at))}</div><div class="body">${esc(c.body)}</div></div></div>`;
       }).join('') : `<p class="muted" style="margin:0">No updates yet. Write the first one below.</p>`}</div>
@@ -670,6 +702,13 @@ async function openTask(id, silent) {
     $('#drawer').setAttribute('aria-hidden', 'false');
   }
   if (!silent) $('.drawer-top .icon-btn').focus();
+  $('#file-input').addEventListener('change', async (ev) => {
+    const files = [...ev.target.files]; if (!files.length) return;
+    const lbl = $('#file-add-btn'); lbl.classList.add('busy'); lbl.textContent = `Sharing ${plural(files.length, 'file')}…`;
+    const n = await uploadFiles(t.id, files);
+    if (n) toast(`${plural(n, 'file')} shared 📎`, 'check');
+    openTask(t.id, true); refresh();
+  });
   $('#comment-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const body = new FormData(ev.target).get('body');
@@ -798,6 +837,8 @@ function openTaskForm(task, presetUserId) {
         ${none ? `<div class="form-error">${isManager() ? 'There are no employees in your department yet. Ask an admin to add them.' : 'There is nobody to give tasks to yet. Add people first on the People page.'}</div>` : ''}
         <label class="field">What needs to be done?<input name="title" maxlength="150" required placeholder="Write the task in a few words" value="${esc(t.title || '')}"></label>
         <label class="field">More details <span class="hint">optional</span><textarea name="description" maxlength="4000" placeholder="Any instructions, quantities, or notes…">${esc(t.description || '')}</textarea></label>
+        ${task ? '' : `<label class="field">${icon('clip', 'sm')} Attach files <span class="hint">optional · drawings, photos, PDFs, sheets · up to ${MAX_FILE_MB} MB each</span>
+          <input type="file" name="files" id="task-files" multiple class="file-pick"></label>`}
         ${admin ? `<div class="field">Give it to
           <div class="seg give-to" role="group" aria-label="Give it to">
             <button type="button" data-mode="person" class="${mode === 'person' ? 'active' : ''}">${icon('user', 'sm')} A person</button>
@@ -883,7 +924,12 @@ function openTaskForm(task, presetUserId) {
     }
     if (task && mode === 'person' && body.assigned_to === task.assigned_to) delete body.assigned_to;
     try {
-      if (task) await api('PUT', `/api/tasks/${task.id}`, body); else await api('POST', '/api/tasks', body);
+      const picked = task ? [] : [...($('#task-files') || { files: [] }).files];
+      if (task) await api('PUT', `/api/tasks/${task.id}`, body);
+      else {
+        const made = await api('POST', '/api/tasks', body);
+        if (picked.length) { err.textContent = ''; $('#task-form button[type=submit]').textContent = `Sharing ${plural(picked.length, 'file')}…`; await uploadFiles(made.id, picked); }
+      }
       closeModal();
       toast(task ? 'Task updated' : who === 'you' || body.assigned_to === state.me.id ? 'Task added to your list 👍' : `Task given to ${who} 👍`, 'send');
       await refresh();
@@ -1468,7 +1514,7 @@ async function pollNotifications(showToast) {
     const badge = n.unread ? `<span class="bell-n">${n.unread > 99 ? '99+' : n.unread}</span>` : '';
     $('#mobile-bell').innerHTML = icon('bell') + badge;
     const side = $('#side-bell'); if (side) side.innerHTML = `${icon('bell')}<span>Notifications</span><span class="count">${n.unread || ''}</span>`;
-    if (showToast && lastUnread !== null && n.unread > lastUnread && n.items[0] && !n.items[0].read_at) toast(n.items[0].body, n.items[0].kind === 'request' ? 'message' : 'shield');
+    if (showToast && lastUnread !== null && n.unread > lastUnread && n.items[0] && !n.items[0].read_at) toast(n.items[0].body, n.items[0].kind === 'request' ? 'message' : n.items[0].kind === 'file' ? 'clip' : 'shield');
     lastUnread = n.unread;
   } catch (e) { if (e.status === 401) handleError(e); }
 }
@@ -1481,7 +1527,7 @@ async function openNotifications() {
     ${modalHead('Notifications', isAdmin() ? 'New logins and every new request appear here.' : 'Replies and requests appear here.')}
     <div class="modal-body notif-list">
       ${n.items.length ? n.items.map((x) => `<button class="notif ${x.read_at ? '' : 'unread'}" data-action="open-notif" data-id="${x.id}" data-kind="${esc(x.kind)}" data-ref="${x.ref_id || ''}">
-        <span class="notif-ic">${icon(x.kind === 'request' ? 'message' : 'shield')}</span>
+        <span class="notif-ic">${icon(x.kind === 'request' ? 'message' : x.kind === 'file' ? 'clip' : 'shield')}</span>
         <span><span class="notif-body">${esc(x.body)}</span><span class="muted small">${esc(timeAgo(x.created_at))}</span></span></button>`).join('')
       : emptyInline('Nothing new. You are all caught up.')}
     </div>
@@ -1608,8 +1654,14 @@ const actions = {
     closeModal(); pollNotifications();
     if (el.dataset.kind === 'request' && el.dataset.ref) openRequest(Number(el.dataset.ref));
     else if ((el.dataset.kind === 'login' || el.dataset.kind === 'signup') && isAdmin()) go('users');
+    else if (el.dataset.kind === 'file' && el.dataset.ref) openTask(Number(el.dataset.ref));
   },
   'new-request': () => openNewRequest(),
+  'remove-file': async (el) => {
+    if (!(await confirmDialog('Remove this file?', `“${el.dataset.name}” will be removed from the task for everyone.`, 'Remove'))) { openTask(Number(el.dataset.task), true); return; }
+    try { await api('DELETE', `/api/files/${el.dataset.id}`); toast('File removed', 'trash'); } catch (e) { handleError(e); }
+    openTask(Number(el.dataset.task), true); refresh();
+  },
   'open-request': (el) => openRequest(Number(el.dataset.id)),
   'req-tab': (el) => { state.reqTab = el.dataset.tab; renderRequestsPage(); },
   'request-status': async (el) => {

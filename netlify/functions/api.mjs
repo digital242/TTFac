@@ -77,12 +77,20 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 export default async (request, context) => {
   const hasBody = !['GET', 'HEAD'].includes(request.method);
   const body = hasBody ? Buffer.from(await request.arrayBuffer()) : null;
-  if (body && body.length > 1e6) return Response.json({ error: 'Request too large' }, { status: 413 });
+  const limit = app.isUploadPath(new URL(request.url).pathname) ? 6e6 : 1e6;   // shared task files are bigger
+  if (body && body.length > limit) return Response.json({ error: limit > 1e6 ? 'This file is too big. Files can be up to 4 MB.' : 'Request too large' }, { status: 413 });
   return exclusive(() => handle(request, body, context));
 };
 
 async function handle(request, body, context) {
   const store = getStore({ name: 'thermodrain', consistency: 'strong' });
+  // Files shared on tasks are kept as their own blobs, outside the database.
+  const files = getStore({ name: 'thermodrain-files', consistency: 'strong' });
+  app.setFileStore({
+    put: (key, buf) => files.set(key, buf),
+    get: async (key) => { const ab = await files.get(key, { type: 'arrayBuffer' }); return ab ? Buffer.from(ab) : null; },
+    del: (key) => files.delete(key),
+  });
   for (let attempt = 0; attempt < 8; attempt++) {
     if (attempt) await pause(40 * attempt + Math.random() * 120);
     await load(store, attempt > 0);
