@@ -46,6 +46,25 @@ npm start
 
 Open http://localhost:3000. Set `PORT` to use a different port, and `DATA_DIR` to change where the database is kept (default `./data`).
 
+## Put it online (Render)
+
+The repository includes a [`render.yaml`](render.yaml) that sets everything up:
+- a web service in the Singapore region, using Node 22;
+- a 1 GB saved disk for the database;
+- HTTPS settings and the real visitor IP;
+- an encryption key, generated automatically.
+
+1. Sign in at [render.com](https://render.com) with GitHub, and allow Render to see the `TTFac` repository.
+2. Click **New → Blueprint** and pick the `TTFac` repository. Render reads `render.yaml`. Click **Apply**.
+3. Wait for the deploy to finish, then open the `https://thermodrain-task-tracker.onrender.com` address Render shows.
+4. Log in as Miten, Atul and Dhruv with `Admin@123` and change the passwords straight away.
+
+Cost: the *Starter* plan (about $7/month) plus the 1 GB disk (about $0.25/month). The free plan can't keep a disk,
+so all data would be lost on every restart.
+To use your own address (for example `tasks.frpmanholecover.com`), open the service, go to **Settings → Custom Domains**,
+add the address, and create the DNS record Render shows.
+Back up the data from the service's **Disks** page, or copy `/var/data/tracker.db` from the **Shell** tab.
+
 ## First login
 
 Only these three people can ever log in as **admin**:

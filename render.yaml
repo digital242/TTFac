@@ -1,0 +1,33 @@
+# Render Blueprint for the Thermodrain Task Tracker.
+# On Render: New > Blueprint > pick this repository. It creates one web service with a saved disk.
+services:
+  - type: web
+    name: thermodrain-task-tracker
+    runtime: node
+    plan: starter            # a paid plan is needed for the saved disk (the free plan loses data on restart)
+    region: singapore        # nearest Render region to India
+    branch: claude/ecstatic-newton-rvrlhw
+    buildCommand: "true"     # nothing to install: the app has no packages
+    startCommand: npm start
+    healthCheckPath: /api/meta
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATA_DIR
+        value: /var/data     # database, secret key and security log live on the disk
+      - key: HTTPS
+        value: "1"           # Render serves the site over HTTPS: secure cookies + HSTS
+      - key: TRUST_PROXY
+        value: "1"           # use the visitor's real IP for rate limits and login alerts
+      - key: APP_SECRET
+        generateValue: true  # encrypts starting passwords in the login list
+      # Optional live Google Sheet (see README). Fill these in on Render's Environment page.
+      - key: GOOGLE_SHEET_WEBHOOK
+        sync: false
+      - key: GOOGLE_SHEET_SECRET
+        sync: false
+    disk:
+      name: tracker-data
+      mountPath: /var/data
+      sizeGB: 1
