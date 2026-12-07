@@ -675,7 +675,7 @@ route('POST', '/api/notifications/read', (ctx) => {
 });
 
 // ---- requests between departments
-// Only the person who raised a request and the managers of the department it was sent to can see it.
+// Only the person who raised a request, the managers of the department it was sent to, and the admins can see it.
 const REQUEST_SELECT = `
   SELECT r.*, u.name AS from_name, u.role AS from_role, u.section AS from_section, u.department AS from_department,
     (SELECT COUNT(*) FROM request_messages m WHERE m.request_id = r.id) AS message_count,
@@ -683,7 +683,7 @@ const REQUEST_SELECT = `
     (SELECT x.name FROM request_messages m JOIN users x ON x.id = m.user_id WHERE m.request_id = r.id ORDER BY m.id DESC LIMIT 1) AS last_by
   FROM requests r JOIN users u ON u.id = r.from_user`;
 const isRequestManager = (user, r) => user.role === 'manager' && user.section === r.to_section && user.department === r.to_department;
-const canSeeRequest = (user, r) => r.from_user === user.id || isRequestManager(user, r);
+const canSeeRequest = (user, r) => isAllowedAdmin(user) || r.from_user === user.id || isRequestManager(user, r);
 const deptManagerIds = (section, department) =>
   db.prepare(`SELECT id FROM users WHERE role='manager' AND active=1 AND section=? AND department=?`).all(section, department).map((x) => x.id);
 function getRequest(user, id) {
@@ -695,9 +695,9 @@ function getRequest(user, id) {
 route('GET', '/api/requests', (ctx) => {
   const user = requireUser(ctx);
   return db.prepare(`${REQUEST_SELECT}
-    WHERE r.from_user = ? OR (? = 'manager' AND r.to_section = ? AND r.to_department = ?)
-    ORDER BY CASE r.status WHEN 'Open' THEN 0 ELSE 1 END, r.updated_at DESC LIMIT 500`)
-    .all(user.id, user.role, user.section || '', user.department || '')
+    WHERE ? = 1 OR r.from_user = ? OR (? = 'manager' AND r.to_section = ? AND r.to_department = ?)
+    ORDER BY CASE r.status WHEN 'Open' THEN 0 ELSE 1 END, r.updated_at DESC LIMIT 1000`)
+    .all(isAllowedAdmin(user) ? 1 : 0, user.id, user.role, user.section || '', user.department || '')
     .map((r) => ({ ...r, mine: r.from_user === user.id, to_me: isRequestManager(user, r) }));
 });
 route('GET', '/api/requests/managers', (ctx) => {

@@ -29,7 +29,8 @@ Each manager and employee belongs to one section (Office or Factory) and one dep
   managers their own or their team's, and admins everyone's, with section, department, person and time-period filters.
   To open the .xlsx in Google Sheets: sheets.google.com → Blank → File → Import → Upload.
 - **Requests**: anyone can raise a request to another department (for example Store or Purchase) and chat about it.
-  Only the person who raised it and the managers of that department can see it. Either side can mark it resolved.
+  Only the person who raised it, the managers of that department, and the three admins can see it.
+  Admins see every request under **All requests** and can reply or resolve.
 - **Notifications** (bell): admins are told when someone logs in for the first time or from a new device.
   Request senders and department managers are told about new requests and replies.
 - The layout adapts to phones, with a bottom tab bar. Uses the Inter font (bundled, works offline) and the Thermodrain logo.

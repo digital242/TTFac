@@ -1061,30 +1061,37 @@ const fromLine = (r) => [r.from_section, r.from_department].filter(Boolean).join
 async function renderRequestsPage() {
   const me = state.me; const mgr = isManager();
   try { state.requests = await api('GET', '/api/requests'); } catch (e) { return handleError(e); }
-  const R = state.requests; const tab = state.reqTab = (mgr ? state.reqTab : 'sent') || 'inbox';
-  const list = R.filter((r) => (tab === 'inbox' ? r.to_me : r.mine));
+  const admin = isAdmin();
+  const R = state.requests;
+  const tab = state.reqTab = (mgr ? (['inbox', 'sent'].includes(state.reqTab) ? state.reqTab : 'inbox') : admin ? (['all', 'sent'].includes(state.reqTab) ? state.reqTab : 'all') : 'sent');
+  const list = R.filter((r) => (tab === 'all' ? true : tab === 'inbox' ? r.to_me : r.mine));
   const openIn = R.filter((r) => r.to_me && r.status === 'Open').length;
   $('#page').innerHTML = `
     <div class="page-head">
-      <div><h1>Requests</h1><p>Ask any department for help. Only you and that department's manager can see your request.</p></div>
+      <div><h1>Requests</h1><p>${admin ? 'Every request between departments. You can read, reply and resolve any of them.' : 'Ask any department for help. Only you, that department\'s manager and the admins can see your request.'}</p></div>
       <div class="head-actions"><button class="btn primary" data-action="new-request">${icon('plus')} Raise a request</button></div>
     </div>
     ${mgr ? `<div class="toolbar-row"><div class="seg" role="group" aria-label="Requests">
       <button data-action="req-tab" data-tab="inbox" class="${tab === 'inbox' ? 'active' : ''}">${icon('inbox', 'sm')} To ${esc(me.department)}${openIn ? ` <span class="n-dot">${openIn}</span>` : ''}</button>
       <button data-action="req-tab" data-tab="sent" class="${tab === 'sent' ? 'active' : ''}">${icon('send', 'sm')} Sent by me</button>
     </div></div>` : ''}
+    ${admin ? `<div class="toolbar-row"><div class="seg" role="group" aria-label="Requests">
+      <button data-action="req-tab" data-tab="all" class="${tab === 'all' ? 'active' : ''}">${icon('layers', 'sm')} All requests${R.filter((r) => r.status === 'Open').length ? ` <span class="n-dot">${R.filter((r) => r.status === 'Open').length}</span>` : ''}</button>
+      <button data-action="req-tab" data-tab="sent" class="${tab === 'sent' ? 'active' : ''}">${icon('send', 'sm')} Sent by me</button>
+    </div></div>` : ''}
     ${list.length ? `<div class="req-list">${list.map((r) => `
       <button class="req-item card" data-action="open-request" data-id="${r.id}">
-        <span class="req-ic">${icon(r.to_me ? 'inbox' : 'send')}</span>
+        <span class="req-ic">${icon(r.to_me ? 'inbox' : r.mine ? 'send' : 'message')}</span>
         <span class="req-main">
           <span class="req-title">${esc(r.title)}</span>
-          <span class="req-sub">${r.to_me ? `From <b>${esc(r.from_name)}</b> · ${esc(fromLine(r))}` : `To <b>${esc(r.to_department)}</b> · ${esc(r.to_section)}`}</span>
+          <span class="req-sub">${r.to_me ? `From <b>${esc(r.from_name)}</b> · ${esc(fromLine(r))}` : r.mine ? `To <b>${esc(r.to_department)}</b> · ${esc(r.to_section)}`
+            : `<b>${esc(r.from_name)}</b> (${esc(fromLine(r))}) → <b>${esc(r.to_department)}</b> · ${esc(r.to_section)}`}</span>
           ${r.last_message ? `<span class="req-last">${esc(r.last_by)}: ${esc(r.last_message.slice(0, 120))}</span>` : ''}
         </span>
         <span class="req-meta">${reqStatusBadge(r)}<span class="muted small">${esc(timeAgo(r.updated_at))} · ${icon('message', 'sm')} ${r.message_count}</span></span>
       </button>`).join('')}</div>`
     : `<div class="empty"><div class="empty-ic">${icon(tab === 'inbox' ? 'inbox' : 'message')}</div>
-        <h3>${tab === 'inbox' ? 'No requests for your department' : 'No requests yet'}</h3>
+        <h3>${tab === 'inbox' ? 'No requests for your department' : tab === 'all' ? 'No requests between departments yet' : 'No requests yet'}</h3>
         <p>${tab === 'inbox' ? 'When someone needs help from your department, it shows up here.' : 'Need something from Store, Purchase, HR or another department? Raise a request.'}</p>
         <button class="btn primary" data-action="new-request">${icon('plus')} Raise a request</button></div>`}`;
 }
@@ -1094,7 +1101,7 @@ async function openNewRequest() {
   try { managers = await api('GET', '/api/requests/managers'); } catch (e) { return handleError(e); }
   const me = state.me;
   openModal(`
-    ${modalHead('Raise a request', 'Send it to a department. Only that department\'s manager and you will see it.')}
+    ${modalHead('Raise a request', 'Send it to a department. Only that department\'s manager, the admins and you will see it.')}
     <form id="req-form" novalidate>
       <div class="modal-body">
         <div class="field">Section
@@ -1117,7 +1124,7 @@ async function openNewRequest() {
     if (!dept) { h.innerHTML = ''; h.classList.remove('warn'); return; }
     const m = managers.filter((x) => x.section === section && x.department === dept);
     h.classList.toggle('warn', !m.length);
-    h.innerHTML = m.length ? `${icon('shield', 'sm')}<span>Only <b>${esc(m.map((x) => x.name).join(', '))}</b> (${esc(section)} · ${esc(dept)} manager) and you will see this.</span>`
+    h.innerHTML = m.length ? `${icon('shield', 'sm')}<span>Only <b>${esc(m.map((x) => x.name).join(', '))}</b> (${esc(section)} · ${esc(dept)} manager), the admins and you will see this.</span>`
       : `${icon('alert', 'sm')}<span><b>${esc(section)} · ${esc(dept)}</b> has no manager yet, so nobody can answer. Choose another or ask an admin.</span>`;
   };
   form.addEventListener('change', hint);
@@ -1146,7 +1153,7 @@ async function openRequest(id, silent) {
       <div class="badge-row">${reqStatusBadge(r)}<span class="tag">${icon('send', 'sm')}To ${esc(r.to_section)} · ${esc(r.to_department)}</span></div>
       <div class="info-list">
         <div><div class="k">${icon('user', 'sm')} Raised by</div><div class="v">${person(r.from_name, fromLine(r))}</div></div>
-        <div><div class="k">${icon('shield', 'sm')} Who can see this</div><div class="v small">${esc(r.from_name)} and ${r.managers.length ? esc(r.managers.join(', ')) : 'the department manager'}</div></div>
+        <div><div class="k">${icon('shield', 'sm')} Who can see this</div><div class="v small">${esc(r.from_name)}, ${r.managers.length ? esc(r.managers.join(', ')) : 'the department manager'} and the admins</div></div>
       </div>
       <p class="label-sm">Conversation</p>
       <div class="chat">${r.messages.map((m) => {
