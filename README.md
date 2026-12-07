@@ -7,7 +7,7 @@ A web task tracker for Thermodrain with two sections, **Office** and **Factory**
 | Role | What they can do |
 |------|------------------|
 | **Admin** (3 accounts only) | Sees every task in both sections. Creates, edits, reassigns, deletes and updates any task, for managers and employees. Adds, edits, deactivates users and resets their passwords. |
-| **Manager** | Assigns tasks to employees in **their own section and department**. Sees the tasks they assigned and any tasks assigned to them. Edits or deletes only the tasks they assigned. Sees their team list. |
+| **Manager** | Assigns tasks to employees in **their own section and department**. Sees every task in their own section and department, plus tasks assigned to them. Picks the person for tasks an admin sent to their department. Edits or deletes only the tasks they created. Sees their team list. |
 | **Employee** | Sees **only their own tasks**. Updates status (Pending / In Progress / On Hold / Completed) and adds comments. |
 
 Departments: HR, Store, Purchase, Export, Account, Finance, Production, Marketing, Digital Marketing, Operation.
@@ -22,7 +22,17 @@ Each manager and employee belongs to one section (Office or Factory) and one dep
 - Tap any task to open its panel: change status, read and post updates.
 - **People** (admin): add people with an auto-filled username and a generated starting password,
   then copy the login details to share.
-- Works on phones, with a bottom tab bar. Uses the Inter font (bundled, works offline) and the Thermodrain logo.
+- **Department tasks**: an admin can give a task to *a department* instead of a person. It shows as
+  **Needs a person** until that department's manager taps **Assign** and types who should do it.
+- **Type a name** to choose who does a task. Matching people appear as you type; use the arrow keys and Enter, or click.
+- **Download progress** as a PDF or a Google Sheets file (.xlsx). Employees get their own report,
+  managers their own or their team's, and admins everyone's, with section, department, person and time-period filters.
+  To open the .xlsx in Google Sheets: sheets.google.com → Blank → File → Import → Upload.
+- **Requests**: anyone can raise a request to another department (for example Store or Purchase) and chat about it.
+  Only the person who raised it and the managers of that department can see it. Either side can mark it resolved.
+- **Notifications** (bell): admins are told when someone logs in for the first time or from a new device.
+  Request senders and department managers are told about new requests and replies.
+- The layout adapts to phones, with a bottom tab bar. Uses the Inter font (bundled, works offline) and the Thermodrain logo.
 
 ## Run it
 
@@ -48,6 +58,54 @@ The server enforces this list: no other account can be made admin, and any other
 To change the admin list, edit `ADMIN_ACCOUNTS` at the top of `server.js` and restart.
 
 Admins then add managers and employees from the **People** page. New users also choose their own password at first login.
+
+### Login rules
+
+- Managers and employees log in with a **company email ending in `@frpmanholecover.com`**. No other email can be used.
+- Managers and employees can log in **only from a computer**. Phones and tablets are refused.
+  Only the three admins can log in from a phone.
+- Older accounts with plain usernames show **Needs company email** on the People page.
+  Open them with the edit button and type their company email, and then they can log in again.
+
+Note: the phone check uses the browser's device information. It stops normal phone use, but a determined person
+can make a phone browser pretend to be a computer, so treat it as a rule, not a hard lock.
+
+## Security
+
+What the server does:
+
+- **Firewall**
+  - Each IP address is limited to 300 requests a minute.
+  - After 5 wrong passwords, a login is locked for 15 minutes. After 20 wrong passwords from one IP, that IP is locked.
+  - Slow or stalled connections are dropped.
+  - Only `GET`, `POST`, `PUT` and `DELETE` requests are accepted.
+- **IP allow-list** (optional): set `ALLOWED_IPS`, for example `ALLOWED_IPS=203.0.113.10,192.168.1.0/24`,
+  and only those addresses can open the site.
+- **Browser protection headers**
+  - A strict Content-Security-Policy: only the site's own scripts can run.
+  - The site cannot be put inside another site's frame, and browsers may not guess file types.
+  - No referrer is sent.
+- **Logins**
+  - Passwords are hashed with scrypt.
+  - Session cookies are `HttpOnly` and `SameSite=Strict`.
+  - Requests that change data must be JSON from the same site.
+  - Passwords need 8+ characters with letters and numbers, and common passwords are refused.
+  - Changing a password signs out the account's other devices.
+- **Database:** all queries are parameterised, which prevents SQL injection.
+- **Files:** there are no file uploads. Only files from `public/` are served, and only known file types.
+- **Log:** logins, failed logins, lockouts, blocked requests and downloads are written to `data/security.log`.
+
+When you put it online:
+
+- **Use HTTPS.** Run it behind a reverse proxy such as Nginx or Caddy that provides HTTPS.
+  Then set `HTTPS=1` to send secure-only cookies and HSTS, and `TRUST_PROXY=1` so the real visitor IP is used.
+- Open only ports 80/443 on the server's firewall (for example `ufw allow 443`).
+  Keep port 3000 private, and keep the OS and Node.js updated.
+- Back up the `data/` folder regularly.
+
+No website can honestly be promised to be 100% hack-proof. These layers block the common attacks:
+password guessing, injection, cross-site scripting, clickjacking, request forgery and floods.
+The app has no file uploads and no third-party scripts, so there is no path for a virus to get in through it.
 
 ## Data
 

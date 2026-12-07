@@ -34,6 +34,13 @@ const ICONS = {
   arrowRight: '<path d="M5 12h14M12 5l7 7-7 7"/>',
   sparkle: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/>',
   message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>',
+  pdf: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h4"/>',
+  sheet: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>',
+  building: '<path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-5h6v5"/><path d="M9 10h.01M15 10h.01"/>',
+  monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  bell: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
 };
 const icon = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 const STATUS_ICON = { Pending: 'circle', 'In Progress': 'play', 'On Hold': 'pause', Completed: 'checkCircle' };
@@ -99,9 +106,21 @@ const person = (name, sub, size = 'sm') => `<span class="person">${avatar(name, 
 const options = (list, sel, blank) => (blank !== undefined ? `<option value="">${esc(blank)}</option>` : '') + list.map((v) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(v)}</option>`).join('');
 const isStaff = () => state.me && state.me.role !== 'employee';
 const isAdmin = () => state.me && state.me.role === 'admin';
+const isManager = () => state.me && state.me.role === 'manager';
+const needsPerson = (t) => t.assigned_to == null;
+// A manager may pick the person for tasks sent to their department (and change people they picked).
+const canPickPerson = (t) => isAdmin() || t.assigned_by === state.me.id
+  || (isManager() && t.section === state.me.section && t.department === state.me.department && t.assigned_to !== state.me.id && (needsPerson(t) || t.routed_by === state.me.id));
+const COMPANY = () => (state.meta && state.meta.company_domain) || 'frpmanholecover.com';
+const isCompanyEmail = (v) => String(v || '').toLowerCase().endsWith('@' + COMPANY());
+const needsBadge = (sm = '') => `<span class="needs ${sm}">${icon('users', 'sm')}Needs a person</span>`;
+const assigneeCell = (t, sub) => (needsPerson(t) ? needsBadge() : person(t.assignee_name, sub));
 
+// Phones and tablets (including an iPad that pretends to be a Mac).
+const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile|Tablet|Silk|Kindle/i.test(navigator.userAgent)
+  || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 async function api(method, url, body) {
-  const init = { method, credentials: 'same-origin', headers: {} };
+  const init = { method, credentials: 'same-origin', headers: IS_MOBILE ? { 'X-Client-Mobile': '1' } : {} };
   if (method !== 'GET') { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(body || {}); }
   const res = await fetch(url, init);
   const data = await res.json().catch(() => ({}));
@@ -127,12 +146,18 @@ function show(view) { for (const id of ['login-view', 'pw-view', 'app-view']) $(
 async function boot() {
   try { state.meta = await api('GET', '/api/meta'); } catch { toast('Cannot reach the server', 'alert'); return; }
   renderAdminPick();
+  if (IS_MOBILE) {
+    const n = $('#device-note');
+    n.innerHTML = `${icon('monitor')}<span><b>On a phone?</b> Only admins can log in here. Everyone else, please log in from a computer.</span>`;
+    n.classList.remove('hidden');
+  }
   try { const { user } = await api('GET', '/api/me'); await afterLogin(user); }
   catch { show('login-view'); $('#login-form [name=username]').focus(); }
 }
 
 function renderAdminPick() {
   const list = state.meta.admin_logins || [];
+  $('#login-username').placeholder = `name@${COMPANY()}`;
   $('#admin-pick').innerHTML = list.length ? `<p class="label-sm">Admin login — tap your name</p>
     <div class="admin-chips">${list.map((a) => `<button type="button" class="admin-chip" data-action="pick-admin" data-username="${esc(a.username)}">${avatar(a.name, 'sm')}<span>${esc(a.name)}</span></button>`).join('')}</div>` : '';
 }
@@ -151,6 +176,7 @@ function navItems() {
   const items = [['dashboard', 'Home', 'dashboard'], ['tasks', r === 'employee' ? 'My Tasks' : 'Tasks', 'tasks']];
   if (r === 'admin') items.push(['users', 'People', 'users']);
   if (r === 'manager') items.push(['users', 'My Team', 'users']);
+  items.push(['requests', 'Requests', 'message']);
   return items;
 }
 const roleLine = (u) => (u.role === 'admin' ? 'Admin · All sections' : `${cap(u.role)} · ${u.section} · ${u.department}`);
@@ -158,7 +184,8 @@ const roleLine = (u) => (u.role === 'admin' ? 'Admin · All sections' : `${cap(u
 function renderShell() {
   const me = state.me;
   $('#side-nav').innerHTML = navItems().map(([k, l, ic]) =>
-    `<button class="nav-item" data-action="go" data-page="${k}">${icon(ic)}<span>${l}</span>${k === 'tasks' ? '<span class="count" id="nav-count"></span>' : ''}</button>`).join('');
+    `<button class="nav-item" data-action="go" data-page="${k}">${icon(ic)}<span>${l}</span>${k === 'tasks' ? '<span class="count" id="nav-count"></span>' : ''}</button>`).join('')
+    + `<button class="nav-item" data-action="notifications" id="side-bell">${icon('bell')}<span>Notifications</span><span class="count"></span></button>`;
   $('#bottom-nav').innerHTML = navItems().map(([k, l, ic]) =>
     `<button data-action="go" data-page="${k}">${icon(ic, 'lg')}<span>${l}</span></button>`).join('') +
     `<button data-action="account">${icon('user', 'lg')}<span>Me</span></button>`;
@@ -167,6 +194,9 @@ function renderShell() {
     <button class="nav-item" data-action="change-password">${icon('key')}<span>Change password</span></button>
     <button class="nav-item" data-action="logout">${icon('logout')}<span>Log out</span></button>`;
   $('#mobile-avatar').innerHTML = avatar(me.name);
+  $('#mobile-bell').innerHTML = icon('bell');
+  lastUnread = null;
+  pollNotifications();
 }
 
 async function loadData() {
@@ -189,12 +219,14 @@ function go(page) {
 function render() {
   if (state.page === 'tasks') renderTasksPage();
   else if (state.page === 'users' && isStaff()) renderUsersPage();
+  else if (state.page === 'requests') renderRequestsPage();
   else { state.page = 'dashboard'; renderDashboard(); }
 }
 async function refresh() {
   await loadData();
   if (state.page === 'tasks') renderTaskResults(); else render();
   if (state.openTaskId && !$('#drawer').classList.contains('hidden')) openTask(state.openTaskId, true);
+  pollNotifications();
 }
 
 /* ================================================================ dashboard */
@@ -218,14 +250,15 @@ function statCards(T) {
 }
 
 function taskLine(t) {
-  const who = state.me.role === 'employee' ? `From ${t.assigner_name}` : t.assignee_name;
+  const who = state.me.role === 'employee' ? `From ${t.assigner_name}` : needsPerson(t) ? 'Needs a person' : t.assignee_name;
   const step = NEXT_STEP[t.status];
   const mine = t.assigned_to === state.me.id || isAdmin() || t.assigned_by === state.me.id;
   return `<div class="task-line" data-action="open-task" data-id="${t.id}">
     <span class="bar p-${cls(t.priority)}"></span>
     <div class="info"><div class="t">${esc(t.title)}</div><div class="s">${esc(who)} · ${esc(t.department)}</div></div>
     ${dueChip(t)}
-    ${step && mine ? `<button class="quick" data-action="quick-status" data-id="${t.id}" data-status="${step[0]}">${icon(step[2], 'sm')}${step[1]}</button>` : ''}
+    ${needsPerson(t) && canPickPerson(t) ? `<button class="quick solid" data-action="pick-person" data-id="${t.id}">${icon('user', 'sm')}Assign</button>`
+      : step && mine ? `<button class="quick" data-action="quick-status" data-id="${t.id}" data-status="${step[0]}">${icon(step[2], 'sm')}${step[1]}</button>` : ''}
   </div>`;
 }
 
@@ -273,15 +306,24 @@ function renderDashboard() {
   let extra = '';
   if (me.role === 'admin') extra = sectionCards(T) + departmentTable(T);
   if (me.role === 'manager') extra = teamCard(T);
+  const waiting = T.filter((t) => needsPerson(t) && isOpen(t)).sort(byUrgency);
+  const waitingCard = waiting.length ? `<div class="card card-pad needs-card">
+      <div class="card-head"><h3>${icon('building')} ${me.role === 'manager' ? 'New tasks for your department' : 'Waiting for a manager to assign'}</h3>
+      <button class="link-btn" data-action="stat" data-key="unassigned">See all →</button></div>
+      ${me.role === 'manager' ? '<p class="muted small" style="margin:-6px 0 10px">An admin gave these to your department. Tap <b>Assign</b> and type the name of who should do it.</p>' : ''}
+      ${waiting.slice(0, 6).map(taskLine).join('')}
+    </div>` : '';
 
   $('#page').innerHTML = `
     <div class="page-head">
       <div><h1>${greeting()}, ${esc(firstName(me.name))} <span class="wave">👋</span></h1><p>${esc(sub)}</p></div>
       <div class="head-actions">
+        <button class="btn" data-action="download">${icon('download')} Download progress</button>
         ${isStaff() ? `<button class="btn primary" data-action="new-task">${icon('plus')} Give a task</button>` : `<button class="btn primary" data-action="go" data-page="tasks">${icon('tasks')} Open my tasks</button>`}
       </div>
     </div>
     ${statCards(T)}
+    ${waitingCard}
     <div class="dash-grid">${main}${progressCard(T)}</div>
     ${extra}`;
 }
@@ -333,7 +375,7 @@ function teamCard(T) {
   const rows = team.map((u) => {
     const L = T.filter((t) => t.assigned_to === u.id);
     return `<tr class="clickable" data-action="user-tasks" data-id="${u.id}">
-      <td>${person(u.name, '@' + u.username)}</td>
+      <td>${person(u.name, u.username)}</td>
       <td>${L.filter(isOpen).length}</td><td>${L.filter(isOverdue).length || '—'}</td><td>${L.filter((t) => !isOpen(t)).length}</td>
       <td style="text-align:right"><button class="btn sm" data-action="assign-to" data-id="${u.id}">${icon('plus', 'sm')} Task</button></td>
     </tr>`;
@@ -350,7 +392,8 @@ function renderTasksPage() {
   const me = state.me; const f = state.f;
   const quick = [['', 'All'], ['overdue', 'Late'], ['today', 'Due today'], ['week', 'This week']];
   if (me.role === 'manager') quick.push(['mine', 'Given to me']);
-  const counts = { '': state.tasks.length, overdue: state.tasks.filter(isOverdue).length, today: state.tasks.filter((t) => isOpen(t) && t.due_date === todayStr()).length, week: state.tasks.filter((t) => dueSoon(t, 7)).length, mine: state.tasks.filter((t) => t.assigned_to === me.id).length };
+  if (isStaff()) quick.push(['unassigned', 'Needs a person']);
+  const counts = { unassigned: state.tasks.filter(needsPerson).length, '': state.tasks.length, overdue: state.tasks.filter(isOverdue).length, today: state.tasks.filter((t) => isOpen(t) && t.due_date === todayStr()).length, week: state.tasks.filter((t) => dueSoon(t, 7)).length, mine: state.tasks.filter((t) => t.assigned_to === me.id).length };
 
   $('#page').innerHTML = `
     <div class="page-head">
@@ -360,6 +403,7 @@ function renderTasksPage() {
           <button data-action="set-view" data-view="board" class="${state.view === 'board' ? 'active' : ''}">${icon('board', 'sm')} Board</button>
           <button data-action="set-view" data-view="list" class="${state.view === 'list' ? 'active' : ''}">${icon('list', 'sm')} List</button>
         </div>
+        <button class="btn" data-action="download" title="Download progress">${icon('download')}<span class="hide-xs"> Download</span></button>
         ${isStaff() ? `<button class="btn primary" data-action="new-task">${icon('plus')} Give a task</button>` : ''}
       </div>
     </div>
@@ -399,7 +443,8 @@ function filteredTasks() {
     (f.quick !== 'overdue' || isOverdue(t)) &&
     (f.quick !== 'today' || (isOpen(t) && t.due_date === todayStr())) &&
     (f.quick !== 'week' || dueSoon(t, 7)) &&
-    (f.quick !== 'mine' || t.assigned_to === state.me.id));
+    (f.quick !== 'mine' || t.assigned_to === state.me.id) &&
+    (f.quick !== 'unassigned' || needsPerson(t)));
 }
 
 function renderTaskResults() {
@@ -425,13 +470,14 @@ function emptyState() {
 
 function taskCard(t) {
   const step = NEXT_STEP[t.status];
-  const who = state.me.role === 'employee' ? person(t.assigner_name, 'gave this task') : person(t.assignee_name, t.section);
+  const who = state.me.role === 'employee' ? person(t.assigner_name, 'gave this task') : assigneeCell(t, t.section);
   return `<article class="tcard ${isOpen(t) ? '' : 'is-done'}" draggable="true" data-action="open-task" data-id="${t.id}">
     <div class="tcard-top"><span class="badge p-${cls(t.priority)}">${icon('flag', 'sm')}${esc(t.priority)}</span><span class="tag">${esc(t.department)}</span></div>
     <h4>${esc(t.title)}</h4>
     ${dueChip(t)}
     <div class="tcard-foot">${who}
-      ${step ? `<button class="quick ${step[0] === 'Completed' ? 'solid' : ''}" data-action="quick-status" data-id="${t.id}" data-status="${step[0]}">${icon(step[2], 'sm')}${step[1]}</button>` : ''}
+      ${needsPerson(t) && canPickPerson(t) ? `<button class="quick solid" data-action="pick-person" data-id="${t.id}">${icon('user', 'sm')}Assign</button>`
+        : step ? `<button class="quick ${step[0] === 'Completed' ? 'solid' : ''}" data-action="quick-status" data-id="${t.id}" data-status="${step[0]}">${icon(step[2], 'sm')}${step[1]}</button>` : ''}
     </div>
   </article>`;
 }
@@ -451,7 +497,7 @@ function listHtml(list) {
   const rows = [...list].sort((a, b) => (isOpen(b) - isOpen(a)) || byUrgency(a, b)).map((t) => `
     <tr class="clickable" data-action="open-task" data-id="${t.id}">
       <td><div class="t">${esc(t.title)}</div><div class="s">${esc(t.section)} · ${esc(t.department)}</div></td>
-      <td class="hide-sm">${emp ? person(t.assigner_name, cap(t.assigner_role)) : person(t.assignee_name, cap(t.assignee_role))}</td>
+      <td class="hide-sm">${emp ? person(t.assigner_name, cap(t.assigner_role)) : assigneeCell(t, cap(t.assignee_role))}</td>
       <td class="hide-sm"><span class="badge p-${cls(t.priority)}">${esc(t.priority)}</span></td>
       <td>${dueChip(t)}</td>
       <td><select class="status-select st-${cls(t.status)}" data-status-select="${t.id}" aria-label="Status">${options(state.meta.statuses, t.status)}</select></td>
@@ -475,7 +521,7 @@ async function setStatus(id, status) {
 async function openTask(id, silent) {
   let t;
   try { t = await api('GET', `/api/tasks/${id}`); } catch (e) { return handleError(e); }
-  state.openTaskId = id;
+  state.openTaskId = id; state.openRequestId = null;
   const d = dueInfo(t);
   $('#drawer-panel').innerHTML = `
     <div class="drawer-top"><span class="tid">Task #${t.id}</span><button class="icon-btn" data-action="close-drawer" aria-label="Close">${icon('x')}</button></div>
@@ -490,7 +536,7 @@ async function openTask(id, silent) {
       <div class="status-picker">${state.meta.statuses.map((s) =>
         `<button class="${t.status === s ? 'active' : ''}" data-action="drawer-status" data-id="${t.id}" data-status="${esc(s)}">${icon(STATUS_ICON[s])}${esc(s === 'Pending' ? 'To do' : s)}</button>`).join('')}</div>
       <div class="info-list">
-        <div><div class="k">${icon('user', 'sm')} Given to</div><div class="v">${person(t.assignee_name, cap(t.assignee_role))}</div></div>
+        <div><div class="k">${icon('user', 'sm')} Given to</div><div class="v">${needsPerson(t) ? `${needsBadge()}<br><span class="muted small">Sent to the ${esc(t.department)} department — its manager picks the person.</span>` : person(t.assignee_name, cap(t.assignee_role) + (t.router_name ? ` · picked by ${t.router_name}` : ''))}</div></div>
         <div><div class="k">${icon('send', 'sm')} Given by</div><div class="v">${person(t.assigner_name, cap(t.assigner_role))}</div></div>
         <div><div class="k">${icon('calendar', 'sm')} Due date</div><div class="v">${fmtDate(t.due_date)} ${t.due_date && isOpen(t) ? `<br><span class="due ${d.cls}">${esc(d.text)}</span>` : ''}</div></div>
         <div><div class="k">${icon('clock', 'sm')} Created</div><div class="v">${esc(timeAgo(t.created_at))}</div></div>
@@ -499,7 +545,7 @@ async function openTask(id, silent) {
       ${t.description ? `<div class="desc">${esc(t.description)}</div>` : `<p class="muted" style="margin:0 0 22px">No extra details were added.</p>`}
       <p class="label-sm">Updates &amp; comments</p>
       <div class="timeline">${t.comments.length ? t.comments.map((c) => {
-        const sys = c.body.startsWith('Status changed:');
+        const sys = /^(Status changed:|Assigned to |Given to the )/.test(c.body);
         return `<div class="tl-item ${sys ? 'system' : ''}">${avatar(c.user_name, 'sm')}<div class="bubble">
           <div class="meta"><b>${esc(c.user_name)}</b> · ${esc(timeAgo(c.created_at))}</div><div class="body">${esc(c.body)}</div></div></div>`;
       }).join('') : `<p class="muted" style="margin:0">No updates yet. Write the first one below.</p>`}</div>
@@ -510,7 +556,11 @@ async function openTask(id, silent) {
     </div>
     ${t.can_manage ? `<div class="drawer-foot">
       <button class="btn ghost" data-action="delete-task" data-id="${t.id}">${icon('trash')} Delete</button>
-      <button class="btn" data-action="edit-task" data-id="${t.id}">${icon('edit')} Edit / reassign</button>
+      ${needsPerson(t) ? `<button class="btn" data-action="edit-task" data-id="${t.id}">${icon('edit')} Edit</button>
+        <button class="btn primary" data-action="pick-person" data-id="${t.id}">${icon('user')} Assign</button>`
+        : `<button class="btn" data-action="edit-task" data-id="${t.id}">${icon('edit')} Edit / reassign</button>`}
+    </div>` : t.can_assign ? `<div class="drawer-foot">
+      <button class="btn primary" data-action="pick-person" data-id="${t.id}">${icon('user')} ${needsPerson(t) ? 'Assign to someone' : 'Change person'}</button>
     </div>` : ''}`;
   state.drawerTask = t;
   if ($('#drawer').classList.contains('hidden')) {
@@ -525,7 +575,7 @@ async function openTask(id, silent) {
     catch (e) { handleError(e); }
   });
 }
-function closeDrawer() { $('#drawer').classList.add('hidden'); $('#drawer').setAttribute('aria-hidden', 'true'); state.openTaskId = null; }
+function closeDrawer() { $('#drawer').classList.add('hidden'); $('#drawer').setAttribute('aria-hidden', 'true'); state.openTaskId = null; state.openRequestId = null; }
 
 /* ================================================================ modals */
 function openModal(html, size = '') {
@@ -549,31 +599,114 @@ function confirmDialog(title, msg, okLabel) {
   });
 }
 
-/* ---- task form */
-function assigneeOptions(selId) {
-  const groups = {};
-  for (const u of state.assignable) {
-    const g = isAdmin() ? `${u.section} · ${u.department}` : 'My team';
-    (groups[g] ||= []).push(u);
-  }
-  return `<option value="">Choose a person…</option>` + Object.keys(groups).sort().map((g) =>
-    `<optgroup label="${esc(g)}">${groups[g].map((u) => `<option value="${u.id}" ${u.id === selId ? 'selected' : ''}>${esc(u.name)}${u.role === 'manager' ? ' (Manager)' : ''}</option>`).join('')}</optgroup>`).join('');
+/* ---- type-a-name person picker */
+// list: people to choose from. Returns nothing; writes the chosen id into the hidden input.
+function pickerHtml(id, { placeholder = 'Type a name…', value = '', selId = '', name = 'assigned_to', allowEmpty = false } = {}) {
+  return `<div class="combo" id="${id}" data-allow-empty="${allowEmpty ? 1 : 0}">
+    <span class="combo-ic">${icon('search', 'sm')}</span>
+    <input type="text" class="combo-input" placeholder="${esc(placeholder)}" value="${esc(value)}" autocomplete="off" spellcheck="false"
+      role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${id}-list" aria-label="${esc(placeholder)}">
+    <button type="button" class="combo-clear ${value ? '' : 'hidden'}" aria-label="Clear">${icon('x', 'sm')}</button>
+    <input type="hidden" name="${name}" value="${esc(selId)}">
+    <ul class="combo-list hidden" id="${id}-list" role="listbox"></ul>
+  </div>`;
+}
+const personSub = (u) => [u.role === 'manager' ? 'Manager' : u.role === 'employee' ? 'Employee' : '', u.section, u.department].filter(Boolean).join(' · ');
+function highlight(text, words) {
+  let out = esc(text);
+  for (const w of words) if (w) out = out.replace(new RegExp(`(${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'ig'), '<mark>$1</mark>');
+  return out;
+}
+function mountPicker(id, list, onPick = () => {}) {
+  const root = $('#' + id); if (!root) return;
+  const input = $('.combo-input', root); const hidden = $('input[type=hidden]', root);
+  const ul = $('.combo-list', root); const clear = $('.combo-clear', root);
+  let matches = []; let active = 0;
+  const words = () => input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const find = () => {
+    const w = words();
+    return list.filter((u) => { const hay = `${u.name} ${u.username || ''} ${u.department || ''} ${u.section || ''}`.toLowerCase(); return w.every((x) => hay.includes(x)); })
+      .sort((a, b) => (w[0] && a.name.toLowerCase().startsWith(w[0]) ? 0 : 1) - (w[0] && b.name.toLowerCase().startsWith(w[0]) ? 0 : 1) || a.name.localeCompare(b.name));
+  };
+  const draw = () => {
+    matches = find().slice(0, 50); active = Math.min(active, Math.max(matches.length - 1, 0));
+    const w = words();
+    ul.innerHTML = matches.length ? matches.map((u, i) => `<li role="option" class="${i === active ? 'on' : ''}" data-i="${i}" aria-selected="${i === active}">
+        ${avatar(u.name, 'sm')}<span><span class="n">${highlight(u.name, w)}</span><span class="r">${esc(personSub(u))}</span></span></li>`).join('')
+      : `<li class="none">${list.length ? 'Nobody with that name. Try fewer letters.' : 'Nobody to choose yet.'}</li>`;
+    ul.classList.remove('hidden'); input.setAttribute('aria-expanded', 'true');
+    const on = $('li.on', ul); if (on) on.scrollIntoView({ block: 'nearest' });
+  };
+  const close = () => { ul.classList.add('hidden'); input.setAttribute('aria-expanded', 'false'); };
+  const choose = (u) => {
+    hidden.value = u ? u.id : ''; input.value = u ? u.name : '';
+    clear.classList.toggle('hidden', !u); root.classList.toggle('chosen', !!u);
+    close(); onPick(u || null);
+  };
+  root.pick = choose;
+  root.matchTyped = () => { // used on submit when someone typed a name but did not click it
+    if (hidden.value) return list.find((u) => String(u.id) === hidden.value) || null;
+    const m = find(); const exact = m.filter((u) => u.name.toLowerCase() === input.value.trim().toLowerCase());
+    const u = exact.length === 1 ? exact[0] : input.value.trim() && m.length === 1 ? m[0] : null;
+    if (u) choose(u);
+    return u;
+  };
+  if (hidden.value) root.classList.add('chosen');
+  input.addEventListener('focus', () => { if (!hidden.value) draw(); });
+  input.addEventListener('click', () => { if (ul.classList.contains('hidden')) draw(); });
+  input.addEventListener('input', () => {
+    if (hidden.value) { hidden.value = ''; root.classList.remove('chosen'); onPick(null); }
+    clear.classList.toggle('hidden', !input.value); active = 0; draw();
+  });
+  input.addEventListener('keydown', (ev) => {
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      ev.preventDefault(); if (ul.classList.contains('hidden')) return draw();
+      active = (active + (ev.key === 'ArrowDown' ? 1 : -1) + matches.length) % Math.max(matches.length, 1); draw();
+    } else if (ev.key === 'Enter') {
+      if (!ul.classList.contains('hidden') && matches[active]) { ev.preventDefault(); choose(matches[active]); }
+    } else if (ev.key === 'Escape') {
+      if (!ul.classList.contains('hidden')) { ev.stopPropagation(); close(); }
+    }
+  });
+  ul.addEventListener('mousedown', (ev) => ev.preventDefault()); // keep focus in the input
+  ul.addEventListener('click', (ev) => { const li = ev.target.closest('li[data-i]'); if (li) choose(matches[Number(li.dataset.i)]); });
+  clear.addEventListener('click', () => { choose(null); input.focus(); });
+  input.addEventListener('blur', () => setTimeout(close, 120));
 }
 
+/* ---- task form */
 function openTaskForm(task, presetUserId) {
-  if (task && !state.assignable.some((u) => u.id === task.assigned_to)) {
+  if (task && task.assigned_to && !state.assignable.some((u) => u.id === task.assigned_to)) {
     state.assignable = [...state.assignable, { id: task.assigned_to, name: task.assignee_name, role: task.assignee_role, section: task.section, department: task.department }];
   }
-  const t = task || { priority: 'Medium', assigned_to: presetUserId };
-  const none = !state.assignable.length;
+  const t = task || { priority: 'Medium', assigned_to: presetUserId || null };
+  const admin = isAdmin();
+  let mode = task ? (needsPerson(task) ? 'dept' : 'person') : 'person';
+  const sel = state.assignable.find((u) => u.id === t.assigned_to);
+  const none = !state.assignable.length && !admin;
   openModal(`
     ${modalHead(task ? 'Edit task' : 'Give a new task', task ? 'Change the details or give it to someone else.' : 'Fill in what needs to be done and who should do it.')}
-    <form id="task-form">
+    <form id="task-form" novalidate>
       <div class="modal-body">
-        ${none ? `<div class="form-error">${state.me.role === 'manager' ? 'There are no employees in your department yet. Ask an admin to add them.' : 'There is nobody to give tasks to yet. Add people first on the People page.'}</div>` : ''}
+        ${none ? `<div class="form-error">${isManager() ? 'There are no employees in your department yet. Ask an admin to add them.' : 'There is nobody to give tasks to yet. Add people first on the People page.'}</div>` : ''}
         <label class="field">What needs to be done?<input name="title" maxlength="150" required placeholder="e.g. Check furnace temperature log" value="${esc(t.title || '')}"></label>
         <label class="field">More details <span class="hint">optional</span><textarea name="description" maxlength="4000" placeholder="Any instructions, quantities, or notes…">${esc(t.description || '')}</textarea></label>
-        <label class="field">Who should do it?<select name="assigned_to" required id="assign-select">${assigneeOptions(t.assigned_to)}</select></label>
+        ${admin ? `<div class="field">Give it to
+          <div class="seg give-to" role="group" aria-label="Give it to">
+            <button type="button" data-mode="person" class="${mode === 'person' ? 'active' : ''}">${icon('user', 'sm')} A person</button>
+            <button type="button" data-mode="dept" class="${mode === 'dept' ? 'active' : ''}">${icon('building', 'sm')} A department</button>
+          </div></div>` : ''}
+        <div id="mode-person" class="${mode === 'person' ? '' : 'hidden'}">
+          <div class="field">Who should do it? <span class="hint">type their name</span>
+            ${pickerHtml('assign-picker', { placeholder: isManager() ? 'Type the name of someone in your team…' : 'Type a name…', value: sel ? sel.name : '', selId: sel ? sel.id : '' })}
+          </div>
+        </div>
+        ${admin ? `<div id="mode-dept" class="${mode === 'dept' ? '' : 'hidden'}">
+          <div class="field">Section
+            <div class="pills">${state.meta.sections.map((s) => `<label class="pill"><input type="radio" name="section" value="${s}" ${(t.section || 'Office') === s ? 'checked' : ''}><span>${icon(s === 'Office' ? 'office' : 'factory', 'sm')}${s}</span></label>`).join('')}</div>
+          </div>
+          <label class="field">Department<select name="department" id="dept-select">${options(state.meta.departments, needsPerson(t) ? t.department : '', 'Choose a department…')}</select></label>
+        </div>` : ''}
         <div class="assign-hint" id="assign-hint"></div>
         <div class="field">How important is it?
           <div class="pills">${state.meta.priorities.map((p) => `<label class="pill"><input type="radio" name="priority" value="${p}" ${t.priority === p ? 'checked' : ''}><span>${icon('flag', 'sm')}${p}</span></label>`).join('')}</div>
@@ -592,24 +725,183 @@ function openTaskForm(task, presetUserId) {
         <button type="submit" class="btn primary" ${none ? 'disabled' : ''}>${icon(task ? 'check' : 'send')} ${task ? 'Save changes' : 'Give task'}</button>
       </div>
     </form>`);
-  updateAssignHint();
-  $('#task-form').addEventListener('submit', async (ev) => {
+  const form = $('#task-form');
+  const hint = () => updateAssignHint(mode);
+  mountPicker('assign-picker', state.assignable, hint);
+  $$('.give-to button', form).forEach((b) => b.addEventListener('click', () => {
+    mode = b.dataset.mode;
+    $$('.give-to button', form).forEach((x) => x.classList.toggle('active', x === b));
+    $('#mode-person').classList.toggle('hidden', mode !== 'person');
+    $('#mode-dept').classList.toggle('hidden', mode !== 'dept');
+    hint();
+  }));
+  form.addEventListener('change', (ev) => { if (ev.target.name === 'section' || ev.target.name === 'department') hint(); });
+  hint();
+  form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const f = Object.fromEntries(new FormData(ev.target));
-    f.assigned_to = Number(f.assigned_to); f.due_date = f.due_date || null;
+    const err = $('#form-error'); err.textContent = '';
+    const fd = Object.fromEntries(new FormData(form));
+    const body = { title: fd.title, description: fd.description, priority: fd.priority, due_date: fd.due_date || null };
+    if (!body.title.trim()) { err.textContent = 'Please write what needs to be done'; return; }
+    let who = '';
+    if (mode === 'dept') {
+      if (!fd.department) { err.textContent = 'Please choose a department'; return; }
+      Object.assign(body, { to_department: true, section: fd.section, department: fd.department });
+      who = `${fd.department} (${fd.section})`;
+    } else {
+      const u = $('#assign-picker').matchTyped();
+      if (!u) { err.textContent = 'Please type a name and pick the person from the list'; $('#assign-picker .combo-input').focus(); return; }
+      body.assigned_to = u.id; who = firstName(u.name);
+    }
+    if (task && mode === 'person' && body.assigned_to === task.assigned_to) delete body.assigned_to;
     try {
-      if (task) await api('PUT', `/api/tasks/${task.id}`, f); else await api('POST', '/api/tasks', f);
-      const who = state.assignable.find((u) => u.id === f.assigned_to);
+      if (task) await api('PUT', `/api/tasks/${task.id}`, body); else await api('POST', '/api/tasks', body);
       closeModal();
-      toast(task ? 'Task updated' : `Task given to ${firstName(who && who.name)} 👍`, 'send');
+      toast(task ? 'Task updated' : `Task given to ${who} 👍`, 'send');
+      await refresh();
+    } catch (e) { err.textContent = e.message; }
+  });
+}
+function managersOf(section, department) {
+  return state.users.filter((u) => u.role === 'manager' && u.active && u.section === section && u.department === department);
+}
+function updateAssignHint(mode) {
+  const hint = $('#assign-hint'); if (!hint) return;
+  if (mode === 'dept') {
+    const section = ($('#task-form [name=section]:checked') || {}).value; const dept = $('#dept-select').value;
+    if (!dept) { hint.innerHTML = ''; return; }
+    const m = managersOf(section, dept);
+    hint.innerHTML = m.length
+      ? `${icon('building', 'sm')}<span><b>${esc(m.map((x) => x.name).join(', '))}</b> (${esc(section)} · ${esc(dept)} manager) will pick who does it.</span>`
+      : `${icon('alert', 'sm')}<span><b>${esc(section)} · ${esc(dept)}</b> has no manager yet, so nobody can assign this. Add a manager on the People page first.</span>`;
+    hint.classList.toggle('warn', !m.length);
+    return;
+  }
+  hint.classList.remove('warn');
+  const id = $('#assign-picker input[type=hidden]').value;
+  const u = state.assignable.find((x) => String(x.id) === id);
+  hint.innerHTML = u ? `${icon(u.section === 'Office' ? 'office' : 'factory', 'sm')} This task will appear in <b>${esc(u.section)}</b> · <b>${esc(u.department)}</b>` : '';
+}
+
+/* ---- manager (or admin) picks the person for a department task */
+async function openPickPerson(id) {
+  let t;
+  try { [t] = await Promise.all([api('GET', `/api/tasks/${id}`), loadData()]); } catch (e) { return handleError(e); }
+  const list = state.assignable.filter((u) => isAdmin() || (u.section === t.section && u.department === t.department));
+  const cur = list.find((u) => u.id === t.assigned_to);
+  openModal(`
+    ${modalHead(needsPerson(t) ? 'Who should do this?' : 'Change the person', `“${esc(t.title)}” · ${esc(t.section)} · ${esc(t.department)}`)}
+    <form id="pick-form" novalidate>
+      <div class="modal-body">
+        ${list.length ? '' : `<div class="form-error">There is nobody in ${esc(t.section)} · ${esc(t.department)} to give this to yet. Ask an admin to add people.</div>`}
+        <div class="field">Type their name
+          ${pickerHtml('pick-picker', { placeholder: 'Start typing a name…', value: cur ? cur.name : '', selId: cur ? cur.id : '' })}
+        </div>
+        <p class="form-error" id="form-error"></p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn" data-action="close-modal">Cancel</button>
+        <button type="submit" class="btn primary" ${list.length ? '' : 'disabled'}>${icon('send')} Assign</button>
+      </div>
+    </form>`, 'sm');
+  mountPicker('pick-picker', list);
+  setTimeout(() => $('#pick-picker .combo-input').focus(), 40);
+  $('#pick-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const u = $('#pick-picker').matchTyped();
+    if (!u) { $('#form-error').textContent = 'Please type a name and pick the person from the list'; return; }
+    try {
+      await api('PUT', `/api/tasks/${t.id}`, { assigned_to: u.id });
+      closeModal(); toast(`Assigned to ${firstName(u.name)} 👍`, 'send');
       await refresh();
     } catch (e) { $('#form-error').textContent = e.message; }
   });
 }
-function updateAssignHint() {
-  const sel = $('#assign-select'); const hint = $('#assign-hint'); if (!sel || !hint) return;
-  const u = state.assignable.find((x) => String(x.id) === sel.value);
-  hint.innerHTML = u ? `${icon(u.section === 'Office' ? 'office' : 'factory', 'sm')} This task will appear in <b>${esc(u.section)}</b> · <b>${esc(u.department)}</b>` : '';
+
+/* ---- download progress (PDF / Google Sheets) */
+function openDownload() {
+  const me = state.me; const admin = isAdmin(); const mgr = isManager();
+  const dl = { scope: admin ? 'all' : 'me', period: 'all', format: 'pdf', section: '', department: '', person: '' };
+  const people = admin ? state.users.filter((u) => u.role !== 'admin') : state.users.filter((u) => u.role === 'employee');
+  const periods = [['all', 'All time'], ['month', 'This month'], ['last_month', 'Last month'], ['7', 'Last 7 days'], ['30', 'Last 30 days']];
+  openModal(`
+    ${modalHead('Download progress', admin ? 'Get a report for everyone, a section, a department or one person.' : mgr ? 'Get your own progress or your team\'s.' : 'Get a report of your tasks and how you are doing.')}
+    <form id="dl-form" novalidate>
+      <div class="modal-body">
+        ${mgr ? `<div class="field">Whose progress?
+          <div class="seg dl-scope" role="group" aria-label="Whose progress">
+            <button type="button" data-scope="me" class="active">${icon('user', 'sm')} Mine</button>
+            <button type="button" data-scope="team">${icon('users', 'sm')} My team</button>
+          </div></div>` : ''}
+        ${admin ? `<div class="grid-2">
+          <label class="field">Section<select name="section">${options(state.meta.sections, '', 'All sections')}</select></label>
+          <label class="field">Department<select name="department">${options(state.meta.departments, '', 'All departments')}</select></label>
+        </div>` : ''}
+        ${admin || mgr ? `<div class="field ${mgr ? 'hidden' : ''}" id="dl-person">One person only? <span class="hint">optional — leave empty for everyone</span>
+          ${pickerHtml('dl-picker', { placeholder: 'Type a name…', name: 'person' })}</div>` : ''}
+        <div class="field">Time period
+          <div class="pills">${periods.map(([v, l]) => `<label class="pill"><input type="radio" name="period" value="${v}" ${v === 'all' ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+        </div>
+        <div class="field">File type
+          <div class="fmt-cards">
+            <label class="fmt"><input type="radio" name="format" value="pdf" checked><span>${icon('pdf', 'lg')}<b>PDF</b><small>Ready to print or share on WhatsApp</small></span></label>
+            <label class="fmt"><input type="radio" name="format" value="xlsx"><span>${icon('sheet', 'lg')}<b>Google Sheets</b><small>Spreadsheet (.xlsx) — also opens in Excel</small></span></label>
+          </div>
+        </div>
+        <p class="form-error" id="form-error"></p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn" data-action="close-modal">Cancel</button>
+        <button type="submit" class="btn primary" id="dl-go">${icon('download')} Download</button>
+      </div>
+    </form>`);
+  mountPicker('dl-picker', people);
+  const form = $('#dl-form');
+  $$('.dl-scope button', form).forEach((b) => b.addEventListener('click', () => {
+    dl.scope = b.dataset.scope;
+    $$('.dl-scope button', form).forEach((x) => x.classList.toggle('active', x === b));
+    $('#dl-person').classList.toggle('hidden', dl.scope !== 'team');
+  }));
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const fd = Object.fromEntries(new FormData(form));
+    const picker = $('#dl-picker');
+    if (picker && !$('#dl-person').classList.contains('hidden') && $('.combo-input', picker).value.trim() && !picker.matchTyped()) {
+      $('#form-error').textContent = 'Pick the person from the list, or clear the name to include everyone'; return;
+    }
+    const q = new URLSearchParams({ scope: dl.scope, period: fd.period, format: fd.format });
+    if (admin) { if (fd.section) q.set('section', fd.section); if (fd.department) q.set('department', fd.department); }
+    const pid = picker ? $('input[type=hidden]', picker).value : '';
+    if (pid && dl.scope !== 'me') q.set('person', pid);
+    const btn = $('#dl-go'); btn.disabled = true; btn.innerHTML = `${icon('clock')} Preparing…`;
+    try {
+      const res = await fetch(`/api/export?${q}`, { credentials: 'same-origin', headers: IS_MOBILE ? { 'X-Client-Mobile': '1' } : {} });
+      if (!res.ok) { const data = await res.json().catch(() => ({})); const e = new Error(data.error || 'Could not make the report'); e.status = res.status; throw e; }
+      const blob = await res.blob();
+      const name = (/filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '') || [])[1] || `thermodrain-progress.${fd.format}`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      if (fd.format === 'xlsx') showSheetsHelp(name); else { closeModal(); toast('PDF downloaded', 'download'); }
+    } catch (e) {
+      if (e.status === 401) return handleError(e);
+      $('#form-error').textContent = e.message;
+    } finally { if (btn.isConnected) { btn.disabled = false; btn.innerHTML = `${icon('download')} Download`; } }
+  });
+}
+function showSheetsHelp(name) {
+  openModal(`
+    ${modalHead('Downloaded ✅', `Your file <b>${esc(name)}</b> is in your Downloads folder.`)}
+    <div class="modal-body">
+      <p style="margin-top:0"><b>To open it in Google Sheets:</b></p>
+      <ol class="steps">
+        <li>Go to <a href="https://sheets.google.com" target="_blank" rel="noopener noreferrer">sheets.google.com</a></li>
+        <li>Click <b>Blank spreadsheet</b>, then <b>File → Import → Upload</b></li>
+        <li>Choose the downloaded file and click <b>Import data</b></li>
+      </ol>
+      <p class="muted small">Or upload it to Google Drive and double-click it. It also opens straight away in Excel.</p>
+    </div>
+    <div class="modal-foot"><button class="btn primary" data-action="close-modal">Got it</button></div>`, 'sm');
 }
 
 /* ================================================================ users page */
@@ -626,7 +918,7 @@ function renderUsersPage() {
       ${admin ? `<div class="chips">${[['', 'Everyone'], ['manager', 'Managers'], ['employee', 'Employees'], ['admin', 'Admins']].map(([v, l]) =>
         `<button class="chip ${state.uf.role === v ? 'active' : ''}" data-action="set-urole" data-value="${v}">${l}</button>`).join('')}</div>` : ''}
     </div>
-    <div class="filters"><label class="search">${icon('search')}<input type="search" data-ufilter="search" placeholder="Search by name, username or department…" value="${esc(state.uf.search)}" aria-label="Search people"></label></div>
+    <div class="filters"><label class="search">${icon('search')}<input type="search" data-ufilter="search" placeholder="Search by name, email or department…" value="${esc(state.uf.search)}" aria-label="Search people"></label></div>
     <div id="user-results"></div>`;
   renderUserResults();
 }
@@ -646,7 +938,7 @@ function renderUserResults() {
     const L = state.tasks.filter((t) => t.assigned_to === u.id);
     const canTasks = u.role !== 'admin';
     return `<tr class="${canTasks ? 'clickable' : ''}" ${canTasks ? `data-action="user-tasks" data-id="${u.id}"` : ''}>
-      <td>${person(u.name, '@' + u.username, '')}${u.id === state.me.id ? ' <span class="muted small">(you)</span>' : ''}</td>
+      <td>${person(u.name, u.username, '')}${u.id === state.me.id ? ' <span class="muted small">(you)</span>' : ''}${u.role !== 'admin' && !isCompanyEmail(u.username) ? ` <span class="badge off" title="Cannot log in until a company email is set">Needs company email</span>` : ''}</td>
       <td><span class="badge r-${u.role}">${esc(cap(u.role))}</span></td>
       <td class="hide-sm">${esc(u.section || 'All')}</td>
       <td class="hide-sm">${esc(u.department || 'All')}</td>
@@ -673,12 +965,13 @@ const slug = (name) => String(name).toLowerCase().normalize('NFKD').replace(/[^a
 function openUserForm(user) {
   const u = user || { role: 'employee', section: state.uf.section || 'Office', department: '', active: true };
   openModal(`
-    ${modalHead(user ? `Edit ${esc(user.name)}` : 'Add a person', user ? 'Change their details, reset their password, or switch the account off.' : 'They will log in with the username and password you set here.')}
+    ${modalHead(user ? `Edit ${esc(user.name)}` : 'Add a person', user ? 'Change their details, reset their password, or switch the account off.' : `They will log in from a computer with their @${esc(COMPANY())} email and the password you set here.`)}
     <form id="user-form" autocomplete="off">
       <div class="modal-body">
         <label class="field">Full name<input name="name" maxlength="80" required placeholder="e.g. Ravi Kumar" value="${esc(u.name || '')}"></label>
-        <label class="field">Username <span class="hint">used to log in</span>
-          <input name="username" maxlength="40" required pattern="[A-Za-z0-9._\\-]+" placeholder="e.g. ravi.kumar" value="${esc(u.username || '')}" ${user ? 'disabled' : ''} autocapitalize="none" spellcheck="false"></label>
+        <label class="field">Company email <span class="hint">used to log in</span>
+          <input name="username" type="email" maxlength="80" required placeholder="e.g. ravi.kumar@${esc(COMPANY())}" value="${esc(u.username || '')}" autocapitalize="none" spellcheck="false"></label>
+        ${user && !isCompanyEmail(user.username) ? `<div class="form-error" style="margin:-6px 0 14px">This login is not a @${esc(COMPANY())} email, so ${esc(firstName(user.name))} cannot log in. Please type their company email above.</div>` : ''}
         <div class="field">Role
           <div class="pills">
             <label class="pill"><input type="radio" name="role" value="employee" ${u.role === 'employee' ? 'checked' : ''}><span>${icon('user', 'sm')}Employee</span></label>
@@ -691,7 +984,7 @@ function openUserForm(user) {
         <label class="field">Department<select name="department" required>${options(state.meta.departments, u.department, 'Choose a department…')}</select></label>
         <label class="field">${user ? 'New password <span class="hint">leave empty to keep the current one</span>' : 'Starting password <span class="hint">they will change it at first login</span>'}
           <span class="input-with-btn">
-            <input name="password" type="text" minlength="8" ${user ? '' : 'required'} autocomplete="new-password" spellcheck="false" placeholder="At least 8 characters">
+            <input name="password" type="text" minlength="8" ${user ? '' : 'required'} autocomplete="new-password" spellcheck="false" placeholder="8+ characters, letters and numbers">
             <button type="button" class="btn" data-action="gen-password">${icon('refresh', 'sm')} Make one</button>
           </span>
         </label>
@@ -711,7 +1004,7 @@ function openUserForm(user) {
   const form = $('#user-form');
   let touched = !!user;
   form.username.addEventListener('input', () => { touched = true; });
-  form.name.addEventListener('input', () => { if (!touched) form.username.value = slug(form.name.value); });
+  form.name.addEventListener('input', () => { if (!touched) { const sl = slug(form.name.value); form.username.value = sl ? `${sl}@${COMPANY()}` : ''; } });
   if (!user) form.password.value = genPassword();
 
   form.addEventListener('submit', async (ev) => {
@@ -721,10 +1014,10 @@ function openUserForm(user) {
     if (!body.department) { $('#form-error').textContent = 'Please choose a department'; return; }
     try {
       if (user) {
-        body.active = body.active === '1'; delete body.username;
+        body.active = body.active === '1';
         await api('PUT', `/api/users/${user.id}`, body);
         closeModal(); toast('Saved');
-        if (body.password) showCredentials(user.name, user.username, body.password, true);
+        if (body.password) showCredentials(body.name || user.name, body.username || user.username, body.password, true);
       } else {
         await api('POST', '/api/users', body);
         showCredentials(body.name, body.username, body.password, false);
@@ -735,16 +1028,16 @@ function openUserForm(user) {
 }
 
 function showCredentials(name, username, password, reset) {
-  const text = `Thermodrain Task Tracker\nLink: ${location.origin}\nUsername: ${username}\nPassword: ${password}\n(You will be asked to choose your own password when you first log in.)`;
+  const text = `Thermodrain Task Tracker\nLink: ${location.origin}\nEmail: ${username}\nPassword: ${password}\n(Please log in from a computer. You will be asked to choose your own password when you first log in.)`;
   openModal(`
     ${modalHead(reset ? 'Password reset ✅' : `${esc(firstName(name))} has been added 🎉`, 'Share these login details with them:')}
     <div class="modal-body">
       <div class="cred-box">
         <div>Link: <code>${esc(location.origin)}</code></div>
-        <div>Username: <code>${esc(username)}</code></div>
+        <div>Email: <code>${esc(username)}</code></div>
         <div>Password: <code>${esc(password)}</code></div>
       </div>
-      <p class="muted small">They will choose their own password the first time they log in.</p>
+      <p class="muted small">They log in from a computer and choose their own password the first time.</p>
     </div>
     <div class="modal-foot">
       <button class="btn" id="copy-cred">${icon('copy')} Copy details</button>
@@ -761,13 +1054,169 @@ async function copyText(text) {
   toast('Copied — paste it in WhatsApp or email', 'copy');
 }
 
+/* ================================================================ requests between departments */
+function reqStatusBadge(r) { return `<span class="badge ${r.status === 'Open' ? 'st-open' : 'st-done'}">${r.status === 'Open' ? icon('circle', 'sm') : icon('checkCircle', 'sm')}${esc(r.status)}</span>`; }
+const fromLine = (r) => [r.from_section, r.from_department].filter(Boolean).join(' · ') || 'Admin';
+
+async function renderRequestsPage() {
+  const me = state.me; const mgr = isManager();
+  try { state.requests = await api('GET', '/api/requests'); } catch (e) { return handleError(e); }
+  const R = state.requests; const tab = state.reqTab = (mgr ? state.reqTab : 'sent') || 'inbox';
+  const list = R.filter((r) => (tab === 'inbox' ? r.to_me : r.mine));
+  const openIn = R.filter((r) => r.to_me && r.status === 'Open').length;
+  $('#page').innerHTML = `
+    <div class="page-head">
+      <div><h1>Requests</h1><p>Ask any department for help. Only you and that department's manager can see your request.</p></div>
+      <div class="head-actions"><button class="btn primary" data-action="new-request">${icon('plus')} Raise a request</button></div>
+    </div>
+    ${mgr ? `<div class="toolbar-row"><div class="seg" role="group" aria-label="Requests">
+      <button data-action="req-tab" data-tab="inbox" class="${tab === 'inbox' ? 'active' : ''}">${icon('inbox', 'sm')} To ${esc(me.department)}${openIn ? ` <span class="n-dot">${openIn}</span>` : ''}</button>
+      <button data-action="req-tab" data-tab="sent" class="${tab === 'sent' ? 'active' : ''}">${icon('send', 'sm')} Sent by me</button>
+    </div></div>` : ''}
+    ${list.length ? `<div class="req-list">${list.map((r) => `
+      <button class="req-item card" data-action="open-request" data-id="${r.id}">
+        <span class="req-ic">${icon(r.to_me ? 'inbox' : 'send')}</span>
+        <span class="req-main">
+          <span class="req-title">${esc(r.title)}</span>
+          <span class="req-sub">${r.to_me ? `From <b>${esc(r.from_name)}</b> · ${esc(fromLine(r))}` : `To <b>${esc(r.to_department)}</b> · ${esc(r.to_section)}`}</span>
+          ${r.last_message ? `<span class="req-last">${esc(r.last_by)}: ${esc(r.last_message.slice(0, 120))}</span>` : ''}
+        </span>
+        <span class="req-meta">${reqStatusBadge(r)}<span class="muted small">${esc(timeAgo(r.updated_at))} · ${icon('message', 'sm')} ${r.message_count}</span></span>
+      </button>`).join('')}</div>`
+    : `<div class="empty"><div class="empty-ic">${icon(tab === 'inbox' ? 'inbox' : 'message')}</div>
+        <h3>${tab === 'inbox' ? 'No requests for your department' : 'No requests yet'}</h3>
+        <p>${tab === 'inbox' ? 'When someone needs help from your department, it shows up here.' : 'Need something from Store, Purchase, HR or another department? Raise a request.'}</p>
+        <button class="btn primary" data-action="new-request">${icon('plus')} Raise a request</button></div>`}`;
+}
+
+async function openNewRequest() {
+  let managers = [];
+  try { managers = await api('GET', '/api/requests/managers'); } catch (e) { return handleError(e); }
+  const me = state.me;
+  openModal(`
+    ${modalHead('Raise a request', 'Send it to a department. Only that department\'s manager and you will see it.')}
+    <form id="req-form" novalidate>
+      <div class="modal-body">
+        <div class="field">Section
+          <div class="pills">${state.meta.sections.map((s) => `<label class="pill"><input type="radio" name="section" value="${s}" ${(me.section || 'Office') === s ? 'checked' : ''}><span>${icon(s === 'Office' ? 'office' : 'factory', 'sm')}${s}</span></label>`).join('')}</div>
+        </div>
+        <label class="field">Send to department<select name="department" id="req-dept">${options(state.meta.departments, '', 'Choose a department…')}</select></label>
+        <div class="assign-hint" id="req-hint"></div>
+        <label class="field">Subject<input name="title" maxlength="150" required placeholder="e.g. Need 20 bags of resin by Friday"></label>
+        <label class="field">Message<textarea name="body" maxlength="4000" required placeholder="Explain what you need, how much, and by when…"></textarea></label>
+        <p class="form-error" id="form-error"></p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn" data-action="close-modal">Cancel</button>
+        <button type="submit" class="btn primary">${icon('send')} Send request</button>
+      </div>
+    </form>`);
+  const form = $('#req-form');
+  const hint = () => {
+    const section = form.section.value; const dept = form.department.value; const h = $('#req-hint');
+    if (!dept) { h.innerHTML = ''; h.classList.remove('warn'); return; }
+    const m = managers.filter((x) => x.section === section && x.department === dept);
+    h.classList.toggle('warn', !m.length);
+    h.innerHTML = m.length ? `${icon('shield', 'sm')}<span>Only <b>${esc(m.map((x) => x.name).join(', '))}</b> (${esc(section)} · ${esc(dept)} manager) and you will see this.</span>`
+      : `${icon('alert', 'sm')}<span><b>${esc(section)} · ${esc(dept)}</b> has no manager yet, so nobody can answer. Choose another or ask an admin.</span>`;
+  };
+  form.addEventListener('change', hint);
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const f = Object.fromEntries(new FormData(form));
+    if (!f.department) { $('#form-error').textContent = 'Please choose a department'; return; }
+    try {
+      const r = await api('POST', '/api/requests', f);
+      closeModal(); toast(`Request sent to ${f.department} 👍`, 'send');
+      state.reqTab = 'sent';
+      if (state.page === 'requests') await renderRequestsPage();
+      openRequest(r.id);
+    } catch (e) { $('#form-error').textContent = e.message; }
+  });
+}
+
+async function openRequest(id, silent) {
+  let r;
+  try { r = await api('GET', `/api/requests/${id}`); } catch (e) { return handleError(e); }
+  state.openTaskId = null; state.openRequestId = id;
+  $('#drawer-panel').innerHTML = `
+    <div class="drawer-top"><span class="tid">Request #${r.id}</span><button class="icon-btn" data-action="close-drawer" aria-label="Close">${icon('x')}</button></div>
+    <div class="drawer-body">
+      <h2>${esc(r.title)}</h2>
+      <div class="badge-row">${reqStatusBadge(r)}<span class="tag">${icon('send', 'sm')}To ${esc(r.to_section)} · ${esc(r.to_department)}</span></div>
+      <div class="info-list">
+        <div><div class="k">${icon('user', 'sm')} Raised by</div><div class="v">${person(r.from_name, fromLine(r))}</div></div>
+        <div><div class="k">${icon('shield', 'sm')} Who can see this</div><div class="v small">${esc(r.from_name)} and ${r.managers.length ? esc(r.managers.join(', ')) : 'the department manager'}</div></div>
+      </div>
+      <p class="label-sm">Conversation</p>
+      <div class="chat">${r.messages.map((m) => {
+        const sys = /^(Marked as resolved|Opened again)$/.test(m.body);
+        if (sys) return `<div class="chat-sys">${esc(m.user_name)} · ${esc(m.body.toLowerCase())} · ${esc(timeAgo(m.created_at))}</div>`;
+        const mine = m.user_id === state.me.id;
+        return `<div class="msg ${mine ? 'me' : ''}">${mine ? '' : avatar(m.user_name, 'sm')}<div class="msg-bubble">
+          <div class="meta"><b>${esc(mine ? 'You' : m.user_name)}</b> · ${esc(timeAgo(m.created_at))}</div><div class="body">${esc(m.body)}</div></div></div>`;
+      }).join('')}</div>
+      <form class="comment-box" id="req-reply">
+        <textarea name="body" maxlength="4000" required placeholder="${r.status === 'Open' ? 'Write a reply…' : 'Write a reply (this will stay resolved)…'}" aria-label="Write a reply"></textarea>
+        <button class="btn primary" type="submit" aria-label="Send">${icon('send')}</button>
+      </form>
+    </div>
+    <div class="drawer-foot">
+      ${r.status === 'Open'
+        ? `<button class="btn primary" data-action="request-status" data-id="${r.id}" data-status="Resolved">${icon('checkCircle')} Mark as resolved</button>`
+        : `<button class="btn" data-action="request-status" data-id="${r.id}" data-status="Open">${icon('refresh')} Open again</button>`}
+    </div>`;
+  if ($('#drawer').classList.contains('hidden')) { $('#drawer').classList.remove('hidden'); $('#drawer').setAttribute('aria-hidden', 'false'); }
+  const chat = $('.chat'); if (chat) chat.lastElementChild?.scrollIntoView({ block: 'nearest' });
+  if (!silent) $('#req-reply textarea').focus();
+  $('#req-reply').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    try { await api('POST', `/api/requests/${r.id}/messages`, { body: new FormData(ev.target).get('body') }); await openRequest(r.id, true); if (state.page === 'requests') renderRequestsPage(); }
+    catch (e) { handleError(e); }
+  });
+  pollNotifications();
+}
+
+/* ================================================================ notifications */
+let lastUnread = null;
+async function pollNotifications(showToast) {
+  if (!state.me || state.me.must_change_password) return;
+  try {
+    const n = await api('GET', '/api/notifications');
+    state.notifs = n;
+    const badge = n.unread ? `<span class="bell-n">${n.unread > 99 ? '99+' : n.unread}</span>` : '';
+    $('#mobile-bell').innerHTML = icon('bell') + badge;
+    const side = $('#side-bell'); if (side) side.innerHTML = `${icon('bell')}<span>Notifications</span><span class="count">${n.unread || ''}</span>`;
+    if (showToast && lastUnread !== null && n.unread > lastUnread && n.items[0] && !n.items[0].read_at) toast(n.items[0].body, n.items[0].kind === 'login' ? 'shield' : 'message');
+    lastUnread = n.unread;
+  } catch (e) { if (e.status === 401) handleError(e); }
+}
+setInterval(() => { if (document.visibilityState === 'visible') pollNotifications(true); }, 30000);
+
+async function openNotifications() {
+  await pollNotifications();
+  const n = state.notifs || { items: [] };
+  openModal(`
+    ${modalHead('Notifications', isAdmin() ? 'New logins and requests appear here.' : 'Replies and requests appear here.')}
+    <div class="modal-body notif-list">
+      ${n.items.length ? n.items.map((x) => `<button class="notif ${x.read_at ? '' : 'unread'}" data-action="open-notif" data-id="${x.id}" data-kind="${esc(x.kind)}" data-ref="${x.ref_id || ''}">
+        <span class="notif-ic">${icon(x.kind === 'login' ? 'shield' : 'message')}</span>
+        <span><span class="notif-body">${esc(x.body)}</span><span class="muted small">${esc(timeAgo(x.created_at))}</span></span></button>`).join('')
+      : emptyInline('Nothing new. You are all caught up.')}
+    </div>
+    <div class="modal-foot">
+      ${n.unread ? `<button class="btn" data-action="read-all">${icon('check')} Mark all as read</button>` : ''}
+      <button class="btn primary" data-action="close-modal">Close</button>
+    </div>`, 'sm');
+}
+
 /* ================================================================ account & password */
 function openAccount() {
   const me = state.me;
   openModal(`
     ${modalHead('My account')}
     <div class="modal-body">
-      <div class="person" style="margin:10px 0 6px">${avatar(me.name, 'lg')}<span><span class="n" style="font-size:18px">${esc(me.name)}</span><br><span class="r">@${esc(me.username)} · ${esc(roleLine(me))}</span></span></div>
+      <div class="person" style="margin:10px 0 6px">${avatar(me.name, 'lg')}<span><span class="n" style="font-size:18px">${esc(me.name)}</span><br><span class="r">${esc(me.username)} · ${esc(roleLine(me))}</span></span></div>
     </div>
     <div class="modal-foot" style="flex-direction:column">
       <button class="btn block" data-action="change-password">${icon('key')} Change password</button>
@@ -781,7 +1230,7 @@ function openPasswordModal() {
     <form id="pw-modal-form">
       <div class="modal-body">
         <label class="field">Current password<input name="current_password" type="password" required autocomplete="current-password"></label>
-        <label class="field">New password <span class="hint">at least 8 characters</span><input name="new_password" type="password" minlength="8" required autocomplete="new-password"></label>
+        <label class="field">New password <span class="hint">8+ characters with letters and numbers</span><input name="new_password" type="password" minlength="8" required autocomplete="new-password"></label>
         <label class="field">Type the new password again<input name="confirm" type="password" minlength="8" required autocomplete="new-password"></label>
         <p class="form-error" id="form-error"></p>
       </div>
@@ -807,7 +1256,7 @@ $('#login-form').addEventListener('submit', async (ev) => {
     const { user } = await api('POST', '/api/login', Object.fromEntries(new FormData(ev.target)));
     ev.target.reset(); state.page = 'dashboard';
     await afterLogin(user);
-  } catch (e) { $('#login-error').textContent = e.status === 401 ? 'That username or password is not right. Please try again.' : e.message; }
+  } catch (e) { $('#login-error').textContent = e.status === 401 ? 'That email or password is not right. Please try again.' : e.message; }
   finally { btn.disabled = false; btn.textContent = 'Log in'; }
 });
 
@@ -837,6 +1286,27 @@ const actions = {
   'quick-status': (el) => setStatus(Number(el.dataset.id), el.dataset.status),
   'drawer-status': (el) => setStatus(Number(el.dataset.id), el.dataset.status),
   'edit-task': async () => { await loadData(); openTaskForm(state.drawerTask); },
+  'notifications': () => openNotifications(),
+  'read-all': async () => { await api('POST', '/api/notifications/read', {}).catch(() => {}); closeModal(); pollNotifications(); },
+  'open-notif': async (el) => {
+    await api('POST', '/api/notifications/read', { id: Number(el.dataset.id) }).catch(() => {});
+    closeModal(); pollNotifications();
+    if (el.dataset.kind === 'request' && el.dataset.ref) openRequest(Number(el.dataset.ref));
+    else if (el.dataset.kind === 'login' && isAdmin()) go('users');
+  },
+  'new-request': () => openNewRequest(),
+  'open-request': (el) => openRequest(Number(el.dataset.id)),
+  'req-tab': (el) => { state.reqTab = el.dataset.tab; renderRequestsPage(); },
+  'request-status': async (el) => {
+    try {
+      await api('PUT', `/api/requests/${el.dataset.id}`, { status: el.dataset.status });
+      toast(el.dataset.status === 'Resolved' ? 'Request resolved ✅' : 'Request opened again', 'check');
+      await openRequest(Number(el.dataset.id), true);
+      if (state.page === 'requests') renderRequestsPage();
+    } catch (e) { handleError(e); }
+  },
+  'pick-person': (el) => openPickPerson(Number(el.dataset.id)),
+  'download': async () => { if (isStaff()) await loadData(); openDownload(); },
   'delete-task': async (el) => {
     if (!(await confirmDialog('Delete this task?', `“${state.drawerTask.title}” and its updates will be removed for good.`, 'Delete'))) return;
     try { await api('DELETE', `/api/tasks/${el.dataset.id}`); closeDrawer(); toast('Task deleted', 'trash'); await refresh(); } catch (e) { handleError(e); }
@@ -848,7 +1318,7 @@ const actions = {
   'hide-tip': () => { localStorage.setItem('tt_tip_board', '1'); renderTasksPage(); },
   'stat': (el) => {
     const k = el.dataset.key;
-    state.f = { section: '', quick: k === 'overdue' ? 'overdue' : '', search: '', department: '', priority: '', status: '', assignee: '' };
+    state.f = { section: '', quick: ['overdue', 'unassigned'].includes(k) ? k : '', search: '', department: '', priority: '', status: '', assignee: '' };
     if (['Pending', 'In Progress', 'Completed'].includes(k)) { state.f.status = k; state.view = 'list'; localStorage.setItem('tt_view', 'list'); }
     go('tasks');
   },
@@ -881,9 +1351,9 @@ document.addEventListener('change', (ev) => {
   const t = ev.target;
   if (t.dataset.filter && t.dataset.filter !== 'search') { state.f[t.dataset.filter] = t.value; renderTaskResults(); }
   if (t.dataset.statusSelect) setStatus(Number(t.dataset.statusSelect), t.value);
-  if (t.id === 'assign-select') updateAssignHint();
 });
 document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape' && ev.defaultPrevented) return;
   if (ev.key === 'Escape') { if (!$('#modal').classList.contains('hidden')) closeModal(); else closeDrawer(); }
   if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey) && ev.target.closest('#comment-form')) $('#comment-form').requestSubmit();
   if (ev.key === 'Enter' && ev.target.matches('.task-line, .tcard')) ev.target.click();

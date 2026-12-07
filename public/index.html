@@ -25,14 +25,16 @@
       <ul class="auth-points">
         <li>Office &amp; Factory tasks in one place</li>
         <li>Update progress in one tap</li>
+        <li>Download your progress as PDF or Google Sheets</li>
       </ul>
     </div>
     <form id="login-form" class="auth-form" autocomplete="on">
       <h2>Welcome back</h2>
-      <p class="muted">Log in with the username and password given by your admin.</p>
+      <p class="muted">Log in with your company email and the password given by your admin.</p>
+      <div class="device-note hidden" id="device-note" role="note"></div>
       <div class="admin-pick" id="admin-pick"></div>
-      <label class="field">Username or email
-        <input name="username" id="login-username" autocomplete="username" autocapitalize="none" spellcheck="false" required placeholder="e.g. ravi.kumar">
+      <label class="field">Company email
+        <input name="username" id="login-username" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="120" placeholder="name@frpmanholecover.com">
       </label>
       <label class="field">Password
         <span class="pw-wrap">
@@ -57,7 +59,7 @@
       <label class="field">Current (temporary) password
         <input name="current_password" type="password" required autocomplete="current-password">
       </label>
-      <label class="field">New password <span class="hint">at least 8 characters</span>
+      <label class="field">New password <span class="hint">8+ characters with letters and numbers</span>
         <input name="new_password" type="password" minlength="8" required autocomplete="new-password">
       </label>
       <label class="field">Type the new password again
@@ -85,7 +87,10 @@
     <div class="brand">
       <img src="/logo-white.png" class="top-logo" alt="Thermodrain">
     </div>
-    <button class="avatar-btn" data-action="account" id="mobile-avatar" aria-label="Account"></button>
+    <div class="top-actions">
+      <button class="bell-btn" data-action="notifications" id="mobile-bell" aria-label="Notifications"></button>
+      <button class="avatar-btn" data-action="account" id="mobile-avatar" aria-label="Account"></button>
+    </div>
   </header>
 
   <main class="main" id="page"></main>
