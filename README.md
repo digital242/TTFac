@@ -128,6 +128,17 @@ shared, the other people on the task get a notification. Files are stored next t
 `data/files/` on your own server, or in the `thermodrain-files` Netlify Blobs store online. Deleting a task deletes
 its files.
 
+## Work pending too long is flagged
+
+If a task is still not completed **more than 3 working days** after its due date (or after it was
+given, when it has no due date), the tracker flags it once:
+
+- the department's (or region's) managers and the admins get a notification, and
+- the task shows a red **Flagged** tag until it is completed or given a new due date.
+
+Working days are Monday to Saturday (Sunday off), counted in India time. Set `WORK_TIMEZONE`
+to use another time zone.
+
 ## Login list in Google Sheets (admins only)
 
 On **People → Login list**, admins can download every account's name, login email, role, section, department,

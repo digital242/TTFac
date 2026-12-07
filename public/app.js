@@ -202,6 +202,7 @@ const leftoverUnits = (section) => {
   return [...new Set(seen)].filter((d) => d && !known.has(d));
 };
 const unitName = (section, d) => (unitsOf(section).includes(d) ? d : `${d} (removed)`);
+const secClass = (s) => (s === 'Office' ? 'sec-office' : s === 'Factory' ? 'sec-factory' : 'sec-marketing');
 const sectionTabs = () => [['', 'All', 'layers'], ...state.meta.sections.map((s) => [s, s, secIcon(s)])];
 function unitOptions(section, chosen) {
   const list = unitsOf(section);
@@ -281,9 +282,9 @@ function greeting() {
 function statCards(T) {
   const items = [
     ['all', 'Total tasks', T.length, 'layers', 'feature'],
-    ['Pending', 'To do', T.filter((t) => t.status === 'Pending').length, 'circle', ''],
-    ['In Progress', 'In progress', T.filter((t) => t.status === 'In Progress').length, 'play', ''],
-    ['Completed', 'Done', T.filter((t) => t.status === 'Completed').length, 'checkCircle', ''],
+    ['Pending', 'To do', T.filter((t) => t.status === 'Pending').length, 'circle', 'todo'],
+    ['In Progress', 'In progress', T.filter((t) => t.status === 'In Progress').length, 'play', 'prog'],
+    ['Completed', 'Done', T.filter((t) => t.status === 'Completed').length, 'checkCircle', 'done'],
     ['overdue', 'Late', T.filter(isOverdue).length, 'alert', 'alert'],
   ];
   return `<div class="stats">${items.map(([k, l, n, ic, c]) => `
@@ -292,6 +293,9 @@ function statCards(T) {
     </button>`).join('')}</div>`;
 }
 
+// Flagged to the managers and admins for being pending more than 3 working days.
+const flagTag = (t) => (t.flagged_at && isOpen(t) ? ` <span class="flag-tag" title="Pending more than 3 working days. The department's managers and the admins were told.">${icon('alert', 'sm')}Flagged</span>` : '');
+const notifIcon = (k) => (k === 'request' ? 'message' : k === 'file' ? 'clip' : k === 'stale' ? 'alert' : 'shield');
 const clipTag = (t) => (t.file_count ? ` <span class="clip-tag" title="${plural(t.file_count, 'file')} shared on this task">${icon('clip', 'sm')}${t.file_count}</span>` : '');
 const fileSize = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 const MAX_FILE_MB = 4;
@@ -320,7 +324,7 @@ function taskLine(t) {
   const mine = t.assigned_to === state.me.id || isAdmin() || t.assigned_by === state.me.id;
   return `<div class="task-line" data-action="open-task" data-id="${t.id}">
     <span class="bar p-${cls(t.priority)}"></span>
-    <div class="info"><div class="t">${esc(t.title)}${clipTag(t)}</div><div class="s">${esc(who)} · ${esc(t.department)}</div></div>
+    <div class="info"><div class="t">${esc(t.title)}${clipTag(t)}${flagTag(t)}</div><div class="s">${esc(who)} · ${esc(t.department)}</div></div>
     ${dueChip(t)}
     ${needsPerson(t) && canPickPerson(t) ? `<button class="quick solid" data-action="pick-person" data-id="${t.id}">${icon('user', 'sm')}Assign</button>`
       : step && mine ? `<button class="quick" data-action="quick-status" data-id="${t.id}" data-status="${step[0]}">${icon(step[2], 'sm')}${step[1]}</button>` : ''}
@@ -350,7 +354,7 @@ function renderDeptPage() {
     const shown = g.open.slice(0, 8);
     return `<section class="card dept-card">
       <header class="dept-head">
-        <span class="dept-ic">${icon(secIcon(g.section))}</span>
+        <span class="dept-ic ${secClass(g.section)}">${icon(secIcon(g.section))}</span>
         <div class="dept-title"><h3>${esc(unitName(g.section, g.department))}</h3><div class="muted small">${esc(g.section)} · ${g.managers.length ? `Manager: ${esc(g.managers.map((m) => m.name).join(', '))}` : 'No manager yet'}</div></div>
         <div class="dept-counts"><span class="badge">${g.open.length} pending</span>${lateN ? `<span class="badge late">${lateN} late</span>` : ''}${needN ? `<span class="badge wait">${needN} need a person</span>` : ''}</div>
       </header>
@@ -376,12 +380,17 @@ function renderDeptPage() {
 function progressCard(T) {
   const done = T.filter((t) => t.status === 'Completed').length;
   const pct = T.length ? Math.round((done / T.length) * 100) : 0;
-  const shades = { Pending: 'var(--navy-200)', 'In Progress': 'var(--navy-500)', 'On Hold': 'var(--navy-300)', Completed: 'var(--navy)' };
+  const shades = { Pending: 'var(--navy-200)', 'In Progress': 'var(--yellow)', 'On Hold': 'var(--red)', Completed: 'var(--green)' };
+  let at = 0;
+  const segs = T.length ? ['Completed', 'In Progress', 'On Hold', 'Pending'].map((s) => {
+    const from = at; at += (T.filter((t) => t.status === s).length / T.length) * 360;
+    return `${shades[s]} ${from}deg ${at}deg`;
+  }).join(', ') : 'var(--navy-100) 0deg 360deg';
   const msg = !T.length ? 'No tasks yet' : pct === 100 ? 'Everything is done! 🎉' : pct >= 60 ? 'Great progress — keep going! 💪' : 'Let\'s get things moving 🚀';
   return `<div class="card card-pad">
     <div class="card-head"><h3>${icon('checkCircle')} Progress</h3></div>
     <div class="ring-wrap">
-      <div class="ring" style="background:conic-gradient(var(--navy) ${pct * 3.6}deg, var(--navy-100) 0)">
+      <div class="ring" style="background:conic-gradient(${segs})">
         <div class="ring-inner"><div><b>${pct}%</b><span>done</span></div></div>
       </div>
       <div class="legend">
@@ -452,12 +461,12 @@ function sectionCards(T) {
     const L = T.filter((t) => t.section === s);
     const done = L.filter((t) => !isOpen(t)).length;
     const pct = L.length ? Math.round((done / L.length) * 100) : 0;
-    return `<div class="card card-pad section-card" data-action="section-tasks" data-section="${s}">
-      <div class="big-ic">${icon(secIcon(s), 'lg')}</div>
+    return `<div class="card card-pad section-card sec-card-${secClass(s).slice(4)}" data-action="section-tasks" data-section="${s}">
+      <div class="big-ic ${secClass(s)}">${icon(secIcon(s), 'lg')}</div>
       <div style="flex:1">
         <h3>${s}</h3>
         <div class="mini-stats"><span><b>${L.filter(isOpen).length}</b>open</span><span><b>${done}</b>done</span><span><b>${L.filter(isOverdue).length}</b>late</span></div>
-        <div class="progress"><i style="width:${pct}%"></i></div>
+        <div class="progress ${pct === 100 ? 'full' : ''}"><i style="width:${pct}%"></i></div>
       </div>
     </div>`;
   }).join('')}</div>`;
@@ -472,7 +481,7 @@ function departmentTable(T) {
     return `<tr class="clickable" data-action="dept-tasks" data-dept="${esc(d)}">
       <td class="t">${esc(d)}</td><td>${openIn('Office')}</td><td>${openIn('Factory')}</td>
       <td>${L.filter(isOverdue).length || '—'}</td>
-      <td class="hide-sm"><div class="bar-cell"><div class="progress"><i style="width:${pct}%"></i></div><span>${pct}%</span></div></td>
+      <td class="hide-sm"><div class="bar-cell"><div class="progress ${pct === 100 ? 'full' : ''}"><i style="width:${pct}%"></i></div><span>${pct}%</span></div></td>
     </tr>`;
   }).join('');
   return `<div class="card">
@@ -491,7 +500,7 @@ function regionTable(T) {
     return `<tr class="clickable" data-action="dept-tasks" data-dept="${esc(r)}" data-section="${esc(REGION_SECTION())}">
       <td class="t">${esc(r)}</td><td>${m.length ? esc(m.map((x) => x.name).join(', ')) : '<span class="muted">No manager yet</span>'}</td>
       <td>${L.filter(isOpen).length}</td><td>${L.filter(isOverdue).length || '—'}</td>
-      <td class="hide-sm"><div class="bar-cell"><div class="progress"><i style="width:${pct}%"></i></div><span>${pct}%</span></div></td>
+      <td class="hide-sm"><div class="bar-cell"><div class="progress ${pct === 100 ? 'full' : ''}"><i style="width:${pct}%"></i></div><span>${pct}%</span></div></td>
     </tr>`;
   }).join('');
   return `<div class="card" style="margin-top:18px">
@@ -605,7 +614,7 @@ function taskCard(t) {
   const step = NEXT_STEP[t.status];
   const who = state.me.role === 'employee' ? person(t.assigner_name, 'gave this task') : assigneeCell(t, t.section);
   return `<article class="tcard ${isOpen(t) ? '' : 'is-done'}" draggable="true" data-action="open-task" data-id="${t.id}">
-    <div class="tcard-top"><span class="badge p-${cls(t.priority)}">${icon('flag', 'sm')}${esc(t.priority)}</span><span class="tag">${esc(t.department)}</span></div>
+    <div class="tcard-top"><span class="badge p-${cls(t.priority)}">${icon('flag', 'sm')}${esc(t.priority)}</span>${flagTag(t)}<span class="tag">${esc(t.department)}</span></div>
     <h4>${esc(t.title)}${clipTag(t)}</h4>
     ${dueChip(t)}
     <div class="tcard-foot">${who}
@@ -668,7 +677,7 @@ async function openTask(id, silent) {
       <h2>${esc(t.title)}</h2>
       <div class="badge-row">
         <span class="badge p-${cls(t.priority)}">${icon('flag', 'sm')}${esc(t.priority)} priority</span>
-        <span class="tag">${icon(secIcon(t.section), 'sm')}${esc(t.section)}</span>
+        <span class="tag ${secClass(t.section)}">${icon(secIcon(t.section), 'sm')}${esc(t.section)}</span>
         <span class="tag">${esc(t.department)}</span>
       </div>
       <p class="label-sm">Status — tap to change</p>
@@ -1552,7 +1561,7 @@ async function pollNotifications(showToast) {
     const badge = n.unread ? `<span class="bell-n">${n.unread > 99 ? '99+' : n.unread}</span>` : '';
     $('#mobile-bell').innerHTML = icon('bell') + badge;
     const side = $('#side-bell'); if (side) side.innerHTML = `${icon('bell')}<span>Notifications</span><span class="count">${n.unread || ''}</span>`;
-    if (showToast && lastUnread !== null && n.unread > lastUnread && n.items[0] && !n.items[0].read_at) toast(n.items[0].body, n.items[0].kind === 'request' ? 'message' : n.items[0].kind === 'file' ? 'clip' : 'shield');
+    if (showToast && lastUnread !== null && n.unread > lastUnread && n.items[0] && !n.items[0].read_at) toast(n.items[0].body, notifIcon(n.items[0].kind));
     lastUnread = n.unread;
   } catch (e) { if (e.status === 401) handleError(e); }
 }
@@ -1568,7 +1577,7 @@ async function openNotifications() {
     ${modalHead('Notifications', isAdmin() ? 'New logins and every new request appear here.' : 'Replies and requests appear here.')}
     <div class="modal-body notif-list">
       ${n.items.length ? n.items.map((x) => `<button class="notif ${x.read_at ? '' : 'unread'}" data-action="open-notif" data-id="${x.id}" data-kind="${esc(x.kind)}" data-ref="${x.ref_id || ''}">
-        <span class="notif-ic">${icon(x.kind === 'request' ? 'message' : x.kind === 'file' ? 'clip' : 'shield')}</span>
+        <span class="notif-ic ${x.kind === 'stale' ? 'stale' : ''}">${icon(notifIcon(x.kind))}</span>
         <span><span class="notif-body">${esc(x.body)}</span><span class="muted small">${esc(timeAgo(x.created_at))}</span></span></button>`).join('')
       : emptyInline('Nothing new. You are all caught up.')}
     </div>
@@ -1695,7 +1704,7 @@ const actions = {
     closeModal(); pollNotifications();
     if (el.dataset.kind === 'request' && el.dataset.ref) openRequest(Number(el.dataset.ref));
     else if ((el.dataset.kind === 'login' || el.dataset.kind === 'signup') && isAdmin()) go('users');
-    else if (el.dataset.kind === 'file' && el.dataset.ref) openTask(Number(el.dataset.ref));
+    else if ((el.dataset.kind === 'file' || el.dataset.kind === 'stale') && el.dataset.ref) openTask(Number(el.dataset.ref));
   },
   'new-request': () => openNewRequest(),
   'remove-file': async (el) => {

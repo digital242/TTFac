@@ -1,4 +1,4 @@
-/* Thermodrain Task Tracker — white background, navy blue everything else */
+/* Thermodrain Task Tracker — brand colours from the logo: navy #2C4474, yellow #FECB00, red #E83C25, on white */
 @font-face {
   font-family: "Inter";
   src: url("/fonts/inter-latin.woff2") format("woff2");
@@ -7,19 +7,36 @@
   font-display: swap;
 }
 :root {
-  --navy: #0a2463;
-  --navy-900: #051640;
-  --navy-800: #071c52;
-  --navy-700: #0a2463;
-  --navy-600: #1b3a7a;
-  --navy-500: #2f4f94;
-  --navy-400: #5671ad;
-  --navy-300: #8fa3cc;
-  --navy-200: #c7d2e8;
-  --navy-100: #e6ecf6;
-  --navy-50:  #f4f7fc;
+  --navy: #2c4474;
+  --navy-900: #17233f;
+  --navy-800: #1f3058;
+  --navy-700: #2c4474;
+  --navy-600: #3a5486;
+  --navy-500: #4e6799;
+  --navy-400: #7085b2;
+  --navy-300: #9eabcb;
+  --navy-200: #cbd3e6;
+  --navy-100: #e8ecf5;
+  --navy-50:  #f5f7fb;
+  /* brand accents */
+  --yellow: #fecb00;
+  --yellow-700: #8a6b00;   /* yellow-family text that is readable on white */
+  --yellow-200: #ffe680;
+  --yellow-100: #fff3c2;
+  --yellow-50: #fffae6;
+  --red: #e83c25;
+  --red-700: #b42b18;
+  --red-200: #f7b4a9;
+  --red-100: #fde3de;
+  --red-50: #fef3f1;
+  /* green means done */
+  --green: #1f9d55;
+  --green-700: #17784a;
+  --green-200: #a6dfbd;
+  --green-100: #e3f6ea;
+  --brand-stripe: linear-gradient(90deg, var(--yellow) 0%, #f39a12 50%, var(--red) 100%);
   --white: #fff;
-  --text: #0b1a3c;
+  --text: #17233f;
   --muted: #5b6b8c;
   --border: #dfe5f1;
   --radius: 20px;
@@ -465,8 +482,8 @@ select { appearance: none; padding-right: 34px; cursor: pointer; background: var
 /* ---------- Glass effect ---------- */
 .auth { position: relative; overflow: hidden; isolation: isolate; background: var(--white); }
 .auth::before, .auth::after { content: ""; position: absolute; z-index: -1; border-radius: 50%; filter: blur(70px); opacity: .55; pointer-events: none; }
-.auth::before { width: 520px; height: 520px; left: -120px; top: -140px; background: radial-gradient(circle, #2f4f94 0, #0a2463 70%); animation: float-a 14s ease-in-out infinite alternate; }
-.auth::after { width: 460px; height: 460px; right: -120px; bottom: -160px; background: radial-gradient(circle, #5671ad 0, #1b3a7a 70%); animation: float-b 16s ease-in-out infinite alternate; }
+.auth::before { width: 520px; height: 520px; left: -120px; top: -140px; background: radial-gradient(circle, #4e6799 0, #2c4474 70%); animation: float-a 14s ease-in-out infinite alternate; }
+.auth::after { width: 460px; height: 460px; right: -120px; bottom: -160px; background: radial-gradient(circle, #fecb00 0, #e83c25 75%); animation: float-b 16s ease-in-out infinite alternate; }
 @keyframes float-a { to { transform: translate(80px, 60px) scale(1.08); } }
 @keyframes float-b { to { transform: translate(-70px, -50px) scale(1.1); } }
 .auth-card {
@@ -493,8 +510,8 @@ select { appearance: none; padding-right: 34px; cursor: pointer; background: var
 /* Glass inside the app: soft navy light behind a white page, frosted cards and panels */
 .shell { position: relative; isolation: isolate; background: var(--white); }
 .shell::before, .shell::after { content: ""; position: fixed; z-index: -1; border-radius: 50%; filter: blur(90px); pointer-events: none; opacity: .2; }
-.shell::before { width: 640px; height: 640px; right: -180px; top: -220px; background: radial-gradient(circle, #2f4f94 0, #0a2463 70%); }
-.shell::after { width: 580px; height: 580px; left: calc(var(--sidebar) - 140px); bottom: -240px; background: radial-gradient(circle, #5671ad 0, #1b3a7a 70%); }
+.shell::before { width: 640px; height: 640px; right: -180px; top: -220px; background: radial-gradient(circle, #4e6799 0, #2c4474 70%); }
+.shell::after { width: 580px; height: 580px; left: calc(var(--sidebar) - 140px); bottom: -240px; background: radial-gradient(circle, #4e6799 0, #2c4474 70%); }
 .card, .stat:not(.feature) {
   background: rgba(255,255,255,.62);
   -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
@@ -671,3 +688,143 @@ select { appearance: none; padding-right: 34px; cursor: pointer; background: var
 .clip-tag { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; font-weight: 700; color: var(--muted); margin-left: 6px; vertical-align: middle; }
 .file-pick { display: block; margin-top: 8px; font: inherit; font-weight: 500; font-size: 14px; color: var(--navy); }
 #file-input { display: none !important; }
+
+/* ================================================================ brand colours: navy + yellow + red */
+::selection { background: var(--yellow-200); color: var(--navy-900); }
+:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+input:focus, select:focus, textarea:focus { border-color: var(--navy) !important; box-shadow: 0 0 0 4px var(--yellow-100) !important; }
+
+/* sidebar: brand stripe on top, yellow marker on the open page, yellow/red counters */
+.sidebar { box-shadow: inset 0 4px 0 0 transparent; }
+.sidebar::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 5px; background: var(--brand-stripe); }
+.nav-item.active { box-shadow: inset 5px 0 0 var(--yellow); }
+.nav-item .count { background: var(--yellow); color: var(--navy-900); font-weight: 800; }
+.nav-item.active .count { background: var(--yellow); color: var(--navy-900); }
+.nav-item .count:empty { display: none; }
+#side-bell .count { background: var(--red); color: #fff; }
+#side-bell .count:empty { display: none; }
+.bell-n { background: var(--red) !important; color: #fff !important; border-color: #fff !important; }
+.sidebar .avatar { background: var(--yellow) !important; color: var(--navy-900) !important; }
+
+/* page titles carry the brand stripe */
+.page-head h1 { position: relative; padding-bottom: 10px; }
+.page-head h1::after { content: ""; position: absolute; left: 0; bottom: 0; width: 56px; height: 5px; border-radius: 999px; background: var(--brand-stripe); }
+.page-head h1 .wave { display: inline-block; }
+
+/* buttons */
+.btn.primary { box-shadow: 0 6px 16px rgba(44,68,116,.25); }
+.btn.accent, .quick.solid { background: var(--yellow); border-color: var(--yellow); color: var(--navy-900); }
+.quick.solid:hover { background: #f0bf00; color: var(--navy-900); }
+.quick:hover { background: var(--yellow); border-color: var(--yellow); color: var(--navy-900); }
+.chip.active .n { background: var(--yellow); color: var(--navy-900); }
+.chip-btn:hover { border-color: var(--yellow); background: var(--yellow-50); }
+.link-btn { text-decoration-color: var(--yellow) !important; text-decoration-thickness: 2px !important; }
+
+/* stat cards: one brand colour each */
+.stat.feature { background: linear-gradient(135deg, var(--navy-600), var(--navy-900)); position: relative; overflow: hidden; }
+.stat.feature::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--brand-stripe); }
+.stat.feature .stat-ic { background: rgba(254,203,0,.2); color: var(--yellow); }
+.stat.todo .stat-ic { background: var(--navy-100); color: var(--navy); }
+.stat.prog .stat-ic { background: var(--yellow); color: var(--navy-900); }
+.stat.done .stat-ic { background: var(--navy); color: #fff; }
+.stat.alert .stat-ic { background: var(--red); color: #fff; }
+.stat.alert .num { color: var(--red-700); }
+.stat.prog:hover { border-color: var(--yellow); } .stat.alert:hover { border-color: var(--red-200); }
+
+/* priorities: Low grey, Medium navy, High yellow, Urgent red */
+.badge.p-Medium { background: var(--navy-100); border-color: var(--navy-100); color: var(--navy); }
+.badge.p-High { background: var(--yellow); border-color: var(--yellow); color: var(--navy-900); }
+.badge.p-Urgent { background: var(--red); border-color: var(--red); color: #fff; }
+.task-line .bar.p-Medium { background: var(--navy-300); }
+.task-line .bar.p-High { background: var(--yellow); }
+.task-line .bar.p-Urgent { background: var(--red); }
+.pill input[value="High"]:checked + span { background: var(--yellow); border-color: var(--yellow); color: var(--navy-900); }
+.pill input[value="Urgent"]:checked + span { background: var(--red); border-color: var(--red); color: #fff; }
+
+/* statuses: To do light navy, In progress yellow, On hold red, Done navy */
+.badge.st-In-Progress { background: var(--yellow-100); border-color: var(--yellow-200); color: var(--navy-900); }
+.badge.st-On-Hold { background: var(--red-50); border-color: var(--red-200); color: var(--red-700); border-style: dashed; }
+.badge.st-Completed { background: var(--navy); border-color: var(--navy); color: #fff; }
+.status-select.st-In-Progress { background-color: var(--yellow-100); border-color: var(--yellow); color: var(--navy-900); }
+.status-select.st-On-Hold { background-color: var(--red-50); border-color: var(--red-200); color: var(--red-700); }
+.col[data-status="Pending"] .col-head { border-top-color: var(--navy-300); }
+.col[data-status="In Progress"] .col-head { border-top-color: var(--yellow); }
+.col[data-status="On Hold"] .col-head { border-top-color: var(--red); }
+.col[data-status="Completed"] .col-head { border-top-color: var(--navy); }
+.col[data-status="In Progress"] { background: linear-gradient(var(--yellow-50), var(--navy-50) 160px); }
+.status-picker button[data-status="In Progress"].active { background: var(--yellow); border-color: var(--yellow); color: var(--navy-900); }
+.status-picker button[data-status="On Hold"].active { background: var(--red); border-color: var(--red); color: #fff; }
+.status-picker button[data-status="Completed"].active { background: var(--navy); border-color: var(--navy); color: #fff; }
+
+/* due dates */
+.due.soon { color: var(--yellow-700); font-weight: 700; }
+.due.overdue { background: var(--red); color: #fff; }
+
+/* progress: navy bar, finished bars go yellow-to-red brand stripe */
+.progress > i { background: linear-gradient(90deg, var(--navy), var(--navy-500)); }
+.progress.full > i { background: var(--brand-stripe); }
+.progress { background: var(--navy-100); }
+
+/* sections: Office navy, Factory red, Marketing yellow */
+.sec-office { background: var(--navy) !important; color: #fff !important; }
+.sec-factory { background: var(--red) !important; color: #fff !important; }
+.sec-marketing { background: var(--yellow) !important; color: var(--navy-900) !important; }
+.tag.sec-office, .tag.sec-factory, .tag.sec-marketing { border-color: transparent; }
+.tag.sec-office .ic, .tag.sec-factory .ic, .tag.sec-marketing .ic { color: inherit; }
+.section-card.sec-card-factory:hover { border-color: var(--red-200); }
+.section-card.sec-card-marketing:hover { border-color: var(--yellow); }
+
+/* people */
+.avatar.c1 { background: var(--navy); color: #fff; }
+.avatar.c2 { background: var(--red); color: #fff; }
+.avatar.c3 { background: var(--yellow); color: var(--navy-900); }
+.avatar.c4 { background: var(--navy-500); color: #fff; }
+.badge.r-admin { background: var(--navy-900); border-color: var(--navy-900); color: var(--yellow); }
+.badge.r-manager { background: var(--yellow-100); border-color: var(--yellow-200); color: var(--navy-900); }
+
+/* messages and alerts */
+.form-error { color: var(--red-700); background: var(--red-50); border-left-color: var(--red); }
+.assign-hint.warn { background: var(--red-50); color: var(--red-700); border-left-color: var(--red); }
+.help-tip { background: var(--yellow-50); border-color: var(--yellow-200); border-left: 5px solid var(--yellow); }
+.help-tip > .ic { color: var(--yellow-700); }
+.badge.wait { background: var(--yellow-100); color: var(--yellow-700); border-color: var(--yellow-200); }
+.badge.late { background: var(--red-100); color: var(--red-700); border-color: var(--red-200); }
+.confirm-ic { background: var(--red-100); color: var(--red); }
+.toast { border-left: 5px solid var(--yellow); }
+.toast .ic { color: var(--yellow); }
+.notif.unread { border-left: 4px solid var(--yellow); }
+.needs-card { border-top: 4px solid var(--yellow); }
+.clip-tag { color: var(--yellow-700); }
+.file-ic { background: var(--yellow-100); color: var(--navy-900); }
+.region-row .dept-ic, .dept-ic.sec-marketing { background: var(--yellow); color: var(--navy-900); }
+
+/* login page */
+.auth-side { position: relative; overflow: hidden; }
+.auth-side::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 6px; background: var(--brand-stripe); }
+.auth-points li::before { background: var(--yellow) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2317233f' stroke-width='3.2'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E") no-repeat center !important; }
+.auth-card { border-top: 0; }
+
+/* ================================================================ green = completed */
+.badge.st-Completed { background: var(--green); border-color: var(--green); color: #fff; }
+.status-select.st-Completed { background-color: var(--green) !important; border-color: var(--green) !important; color: #fff !important; }
+.col[data-status="Completed"] .col-head { border-top-color: var(--green); }
+.col[data-status="Completed"] { background: linear-gradient(var(--green-100), var(--navy-50) 160px); }
+.status-picker button[data-status="Completed"].active { background: var(--green); border-color: var(--green); color: #fff; }
+.stat.done .stat-ic { background: var(--green); color: #fff; }
+.stat.done:hover { border-color: var(--green-200); }
+.stat.done .num { color: var(--green-700); }
+.progress > i { background: linear-gradient(90deg, var(--green-700), var(--green)); }
+.progress.full > i { background: var(--green); }
+.tcard.is-done { border-left: 4px solid var(--green); }
+.tcard.is-done h4 { text-decoration-color: var(--green); }
+.due.done { color: var(--green-700); font-weight: 600; }
+.quick[data-status="Completed"] { border-color: var(--green); color: var(--green-700); background: #fff; }
+.quick[data-status="Completed"]:hover { background: var(--green); border-color: var(--green); color: #fff; }
+.quick.solid[data-status="Completed"] { background: var(--green); border-color: var(--green); color: #fff; }
+.quick.solid[data-status="Completed"]:hover { background: var(--green-700); border-color: var(--green-700); color: #fff; }
+
+/* ================================================================ flagged: pending 3+ working days */
+.flag-tag { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; color: #fff; background: var(--red); vertical-align: middle; }
+.flag-tag svg { width: 12px; height: 12px; }
+.tcard-top .flag-tag { margin-left: 0; }
+.notif-ic.stale { background: var(--red); color: #fff; }
