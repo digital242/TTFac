@@ -229,8 +229,8 @@ function renderShell() {
   const me = state.me;
   $('#side-nav').innerHTML = navItems().map(([k, l, ic]) =>
     `<button class="nav-item" data-action="go" data-page="${k}">${icon(ic)}<span>${l}</span>${k === 'tasks' ? '<span class="count" id="nav-count"></span>' : ''}</button>`).join('')
-    + (isAdmin() ? `<button class="nav-item" data-action="broadcast">${icon('megaphone')}<span>Broadcast</span></button>` : '')
-    + `<button class="nav-item" data-action="notifications" id="side-bell">${icon('bell')}<span>Notifications</span><span class="count"></span></button>`;
+    + `<button class="nav-item" data-action="notifications" id="side-bell">${icon('bell')}<span>Notifications</span><span class="count"></span></button>`
+    + `<button class="nav-item" data-action="broadcast">${icon('megaphone')}<span>Broadcast</span></button>`;
   $('#bottom-nav').innerHTML = navItems().map(([k, l, ic]) =>
     `<button data-action="go" data-page="${k}">${icon(ic, 'lg')}<span>${l}</span></button>`).join('') +
     `<button data-action="account">${icon('user', 'lg')}<span>Me</span></button>`;
@@ -441,7 +441,6 @@ function renderDashboard() {
       <div><h1>${greeting()}, ${esc(firstName(me.name))} <span class="wave">👋</span></h1><p>${esc(sub)}</p></div>
       <div class="head-actions">
         <button class="btn" data-action="download">${icon('download')} Download progress</button>
-        ${isAdmin() ? `<button class="btn" data-action="broadcast">${icon('megaphone')} Broadcast</button>` : ''}
         ${isStaff() ? `<button class="btn primary" data-action="new-task">${icon('plus')} Give a task</button>` : `<button class="btn" data-action="go" data-page="tasks">${icon('tasks')} Open my tasks</button>
         <button class="btn primary" data-action="new-task">${icon('plus')} Create task</button>`}
       </div>
@@ -464,27 +463,30 @@ function broadcastBanner() {
       <button class="icon-btn" data-action="hide-broadcast" data-id="${b.id}" title="Close" aria-label="Close this broadcast">${icon('x')}</button>
     </div>`).join('');
 }
+const canBroadcast = () => isAdmin() || state.me.department === 'HR';
 async function openBroadcast() {
   let list;
   try { list = await api('GET', '/api/broadcasts'); } catch (e) { return handleError(e); }
+  const can = canBroadcast();
+  const canRemove = (b) => isAdmin() || (can && b.created_by === state.me.id);
   openModal(`
-    ${modalHead('Broadcast', 'Your message goes to <b>everybody</b> in the tracker: admins, managers and employees.')}
+    ${modalHead('Broadcast', can ? 'Your message goes to <b>everybody</b> in the tracker: admins, managers and employees.' : 'Messages for everybody from the admins and HR.')}
     <div class="modal-body">
-      <form id="bc-form" novalidate>
+      ${can ? `<form id="bc-form" novalidate>
         <textarea name="body" rows="4" maxlength="2000" placeholder="Type a message for everyone, e.g. The factory is closed on Friday for Diwali." aria-label="Broadcast message"></textarea>
         <p class="form-error" id="form-error"></p>
         <button type="submit" class="btn primary">${icon('send', 'sm')} Send to everyone</button>
       </form>
-      <p class="label-sm" style="margin-top:22px">Sent before</p>
+      <p class="label-sm" style="margin-top:22px">Sent before</p>` : ''}
       <div class="bc-list">${list.length ? list.map((b) => `<div class="bc-row" data-id="${b.id}">
           <span class="bc-ic sm">${icon('megaphone', 'sm')}</span>
           <div class="bc-text"><div class="bc-body">${esc(b.body)}</div><div class="muted small">${esc(b.sender_name)} · ${esc(timeAgo(b.created_at))}</div></div>
-          <button type="button" class="btn sm ghost" data-bc="delete" title="Remove for everyone">${icon('trash', 'sm')}</button>
+          ${canRemove(b) ? `<button type="button" class="btn sm ghost" data-bc="delete" title="Remove for everyone">${icon('trash', 'sm')}</button>` : ''}
         </div>`).join('') : emptyInline('No broadcasts yet.')}</div>
     </div>`, 'sm');
   const err = $('#form-error');
-  $('#bc-form textarea').focus();
-  $('#bc-form').addEventListener('submit', async (ev) => {
+  if (can) $('#bc-form textarea').focus();
+  if (can) $('#bc-form').addEventListener('submit', async (ev) => {
     ev.preventDefault(); err.textContent = '';
     const body = ev.target.body.value.trim();
     if (!body) { err.textContent = 'Please type a message'; return; }
@@ -1650,6 +1652,7 @@ function openAccount() {
       <div class="person" style="margin:10px 0 6px">${avatar(me.name, 'lg')}<span><span class="n" style="font-size:18px">${esc(me.name)}</span><br><span class="r">${esc(me.username)} · ${esc(roleLine(me))}</span></span></div>
     </div>
     <div class="modal-foot" style="flex-direction:column">
+      <button class="btn block" data-action="broadcast">${icon('megaphone')} Broadcast</button>
       <button class="btn block" data-action="change-password">${icon('key')} Change password</button>
       <button class="btn block" data-action="logout">${icon('logout')} Log out</button>
     </div>`, 'sm');

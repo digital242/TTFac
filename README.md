@@ -141,10 +141,17 @@ to use another time zone.
 
 ## Broadcast (admins only)
 
-The 3 admins can send a message to **everybody** in the tracker: **Broadcast** in the sidebar or on
-the Home page. Everyone gets a notification straight away, and the message shows at the top of
-their Home page for 14 days (each person can close it). An admin can remove a broadcast; it then
-disappears for everybody. Managers and employees cannot send broadcasts.
+**Broadcast** is in the sidebar, right below Notifications (on a phone: tap **Me**). Everyone can
+read the broadcasts there, but only the 3 admins and the **HR** department can send one. A
+broadcast goes to **everybody** in the tracker: everyone gets a notification straight away, and the
+message shows at the top of their Home page for 14 days (each person can close it). Admins can
+remove any broadcast; HR can remove their own.
+
+## Admin names
+
+The admins are Miten Shah, Dhruv Shah and Atul Shah. Everywhere in the tracker (tasks, People,
+notifications, broadcasts, downloads) they are shown as **Miten Sir**, **Dhruv Sir** and
+**Atul Sir**, to everyone. Only each admin's own account card shows their full name.
 
 ## Login list in Google Sheets (admins only)
 
