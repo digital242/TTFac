@@ -45,25 +45,40 @@ npm start
 ```
 
 Open http://localhost:3000. Set `PORT` to use a different port, and `DATA_DIR` to change where the database is kept (default `./data`).
+The normal server needs no packages. `npm install` is only needed for the Netlify function.
 
-## Put it online (Render)
+## Put it online on Netlify
 
-The repository includes a [`render.yaml`](render.yaml) that sets everything up:
-- a web service in the Singapore region, using Node 22;
-- a 1 GB saved disk for the database;
-- HTTPS settings and the real visitor IP;
-- an encryption key, generated automatically.
+The tracker runs on Netlify as is. The files [`netlify.toml`](netlify.toml) and
+[`netlify/functions/api.mjs`](netlify/functions/api.mjs) set it up:
 
-1. Sign in at [render.com](https://render.com) with GitHub, and allow Render to see the `TTFac` repository.
-2. Click **New → Blueprint** and pick the `TTFac` repository. Render reads `render.yaml`. Click **Apply**.
-3. Wait for the deploy to finish, then open the `https://thermodrain-task-tracker.onrender.com` address Render shows.
-4. Log in as Miten, Atul and Dhruv with `Admin@123` and change the passwords straight away.
+- The pages in `public/` are served by Netlify with the same security headers as the normal server.
+- Every `/api/...` request runs one Netlify Function, using exactly the same code as the normal server (`lib/app.js`).
+- The data (one SQLite database) is kept in **Netlify Blobs**, Netlify's built-in storage.
+  It survives deploys and restarts, and no other account is needed.
+  If two people save at the same moment, each save is checked against the latest copy and retried, so nothing is lost.
 
-Cost: the *Starter* plan (about $7/month) plus the 1 GB disk (about $0.25/month). The free plan can't keep a disk,
-so all data would be lost on every restart.
-To use your own address (for example `tasks.frpmanholecover.com`), open the service, go to **Settings → Custom Domains**,
-add the address, and create the DNS record Render shows.
-Back up the data from the service's **Disks** page, or copy `/var/data/tracker.db` from the **Shell** tab.
+To deploy from GitHub:
+
+1. In Netlify, click **Add new site → Import an existing project → GitHub** and pick `TTFac`.
+2. Choose the `claude/ecstatic-newton-rvrlhw` branch. Leave the build settings as they are, because they come from `netlify.toml`.
+3. Click **Deploy**, then open the `https://….netlify.app` address and log in as Miten, Atul and Dhruv (`Admin@123`).
+   Change those passwords straight away.
+
+Optional settings go under **Site configuration → Environment variables**:
+- `APP_SECRET`: a long random text used as the encryption key for starting passwords.
+  Without it, a key is generated and kept with the data.
+- `GOOGLE_SHEET_WEBHOOK` and `GOOGLE_SHEET_SECRET`: turn on the live Google Sheet (see below).
+- `ALLOWED_IPS`: only let these addresses open the site.
+
+Good to know on Netlify:
+- The per-IP request limit counts per Netlify machine, and Netlify's own network protection covers floods.
+  The login lockout (5 wrong tries) is kept with the data, so it works fully.
+- The security log is kept in the database (last 5000 events) instead of `data/security.log`.
+- The first request after a quiet spell takes a moment longer while the data is loaded.
+
+It can still run as a normal Node server anywhere: `npm start`.
+For a normal server with a saved disk, [`render.yaml`](render.yaml) sets it up on Render.
 
 ## First login
 

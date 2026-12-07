@@ -584,7 +584,7 @@ function openModal(html, size = '') {
   box.innerHTML = html;
   $('#modal').classList.remove('hidden');
   const first = box.querySelector('input:not([type=hidden]):not([disabled]), select, textarea');
-  if (first) setTimeout(() => first.focus(), 30);
+  if (first) setTimeout(() => { if (!box.contains(document.activeElement)) first.focus(); }, 30);
 }
 function closeModal() { $('#modal').classList.add('hidden'); $('#modal-box').innerHTML = ''; }
 function closeAll() { closeModal(); closeDrawer(); }

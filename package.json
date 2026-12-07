@@ -2,10 +2,15 @@
   "name": "thermodrain-task-tracker",
   "version": "1.0.0",
   "private": true,
-  "description": "Task tracker for Thermodrain — Office and Factory sections, admin/manager/employee roles",
+  "description": "Task tracker for Thermodrain \u2014 Office and Factory sections, admin/manager/employee roles",
   "main": "server.js",
-  "engines": { "node": ">=22.5" },
+  "engines": {
+    "node": ">=22.5"
+  },
   "scripts": {
     "start": "node --no-warnings server.js"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.12"
   }
 }
