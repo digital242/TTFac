@@ -6,9 +6,9 @@ A web task tracker for Thermodrain with two sections, **Office** and **Factory**
 
 | Role | What they can do |
 |------|------------------|
-| **Admin** (3 accounts only) | Sees every task in both sections. Creates, edits, reassigns, deletes and updates any task, for managers and employees. Adds, edits, deactivates users and resets their passwords. |
-| **Manager** | Assigns tasks to employees in **their own section and department**. Sees every task in their own section and department, plus tasks assigned to them. Picks the person for tasks an admin sent to their department. Edits or deletes only the tasks they created. Sees their team list. |
-| **Employee** | Sees **only their own tasks**. Updates status (Pending / In Progress / On Hold / Completed) and adds comments. |
+| **Admin** (3 accounts only) | Sees every task in both sections. Creates, edits, reassigns, deletes and updates any task, for managers and employees. The **Departments** page shows every department's pending tasks at once. Adds, edits, deactivates users, approves new sign-ups and resets passwords. |
+| **Manager** | Assigns tasks to employees in **their own section and department**. Sees every task in their own section and department, plus tasks assigned to them. Picks the person for tasks an admin sent to their department. Can also put a task on their own list. Edits or deletes only the tasks they created. Sees their team list. |
+| **Employee** | Sees **only their own tasks**. Creates tasks for themselves (**Create task**), updates status (Pending / In Progress / On Hold / Completed) and adds comments. |
 
 Departments: HR, Store, Purchase, Export, Account, Finance, Production, Marketing, Digital Marketing, Operation.
 Each manager and employee belongs to one section (Office or Factory) and one department.
@@ -38,14 +38,13 @@ Each manager and employee belongs to one section (Office or Factory) and one dep
 
 ## Run it
 
-Requires Node.js 22.5 or newer. There are no packages to install.
+Requires Node.js 22.5 or newer. Run `npm install` once (needed only for the built-in Ask Claude and the Netlify function).
 
 ```bash
 npm start
 ```
 
 Open http://localhost:3000. Set `PORT` to use a different port, and `DATA_DIR` to change where the database is kept (default `./data`).
-The normal server needs no packages. `npm install` is only needed for the Netlify function.
 
 ## Put it online on Netlify
 
@@ -70,6 +69,7 @@ Optional settings go under **Site configuration → Environment variables**:
   Without it, a key is generated and kept with the data.
 - `GOOGLE_SHEET_WEBHOOK` and `GOOGLE_SHEET_SECRET`: turn on the live Google Sheet (see below).
 - `ALLOWED_IPS`: only let these addresses open the site.
+- `ANTHROPIC_API_KEY`: turns on **Ask Claude** (see below).
 
 Good to know on Netlify:
 - The per-IP request limit counts per Netlify machine, and Netlify's own network protection covers floods.
@@ -89,11 +89,18 @@ Only these three people can ever log in as **admin**:
 - Dhruv: `dhruv@frpmanholecover.com`
 
 On first start each gets the temporary password `Admin@123` and must choose a new one at first login.
-On the login screen they can tap their name under **Admin login** so they don't have to type the email.
 The server enforces this list: no other account can be made admin, and any other admin account is switched off.
-To change the admin list, edit `ADMIN_ACCOUNTS` at the top of `server.js` and restart.
+To change the admin list, edit `ADMIN_ACCOUNTS` near the top of `lib/app.js` and deploy again.
 
 Admins then add managers and employees from the **People** page. New users also choose their own password at first login.
+
+### Create an account (self sign-up)
+
+Anyone with an `@frpmanholecover.com` email can click **Create an account** on the login page.
+They type their name, email, section, department and a password. The new account is an **Employee** and stays
+locked until an admin approves it: admins get a notification, and the person shows at the top of the **People**
+page with **Waiting for approval**, an **Approve** button and a ✕ to turn it down. An admin can make them a manager from the edit button.
+At most 5 accounts can be created per hour from one network.
 
 ### Login rules
 
@@ -105,6 +112,34 @@ Admins then add managers and employees from the **People** page. New users also 
 
 Note: the phone check uses the browser's device information. It stops normal phone use, but a determined person
 can make a phone browser pretend to be a computer, so treat it as a rule, not a hard lock.
+
+## Ask Claude (AI helper)
+
+There are two ways to use it, and both are in the **Ask Claude** panel:
+
+**1. Each person's own Claude (no setup for the company).** People log in to claude.ai with their own company email.
+**Open in my Claude** opens claude.ai in a new tab with their question, a short guide about Thermodrain and their own
+open tasks already filled in (also copied, so they can paste it). **Set up my Claude** shows a one-time guide: make a
+Claude Project called *Thermodrain work* and paste the given instructions, so their Claude always works this way.
+If the company has no Claude API key, this is how Ask Claude works.
+
+**2. Built-in Claude (answers inside the tracker).** Needs a company Claude API key, see below.
+
+Everyone gets an **Ask Claude** button (bottom right, and in the side menu). With the built-in Claude, it can see the tasks that person can see,
+and helps them plan their day, write clear task details, draft requests and messages, and explain things simply.
+It answers in English, Hindi or Gujarati. It does not change anything in the tracker by itself.
+
+To turn it on, get a Claude API key at [platform.claude.com](https://platform.claude.com) and set it as
+`ANTHROPIC_API_KEY` (Netlify: **Site configuration → Environment variables**; normal server: an environment variable), then deploy again.
+The key stays on the server and is never sent to the browser.
+
+- Model: Claude Opus 5.5 (`claude-opus-5-5`), set to quick answers. Change it with `ASSISTANT_MODEL` if you want.
+- Limit: 40 questions per person per hour (`ASSISTANT_PER_HOUR` to change it).
+- Cost: billed by Anthropic per use. A typical question with a full task list is a few thousand words of input,
+  so it costs a few cents at most; check usage in the Claude Console.
+- What is sent: the question, the chat so far, and that person's visible tasks (titles, details, status, dates, names).
+  Questions are not stored in the tracker; only a count is kept for the hourly limit.
+- On the normal Node server, run `npm install` once to get the Claude package.
 
 ## Login list in Google Sheets (admins only)
 
