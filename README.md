@@ -142,10 +142,12 @@ to use another time zone.
 ## Broadcast (admins only)
 
 **Broadcast** is in the sidebar, right below Notifications (on a phone: tap **Me**). Everyone can
-read the broadcasts there, but only the 3 admins and the **HR** department can send one. A
-broadcast goes to **everybody** in the tracker: everyone gets a notification straight away, and the
-message shows at the top of their Home page for 14 days (each person can close it). Admins can
-remove any broadcast; HR can remove their own.
+read the broadcasts there, but only the 3 admins and the **HR** department can send one.
+
+Choose who gets it: **All**, **Office**, **Factory** or **Marketing**. A section's broadcast reaches only
+the people in that section; the admins always get a copy. Those people get a notification straight
+away, and the message shows at the top of their Home page for 14 days (each person can close it).
+Admins can remove any broadcast; HR can remove their own.
 
 ## Admin names
 

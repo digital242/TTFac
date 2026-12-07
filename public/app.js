@@ -459,40 +459,52 @@ function broadcastBanner() {
   const list = (state.broadcasts || []).filter((b) => !hidden.includes(b.id) && parseSql(b.created_at) > since).slice(0, 3);
   return list.map((b) => `<div class="broadcast-banner">
       <span class="bc-ic">${icon('megaphone')}</span>
-      <div class="bc-text"><div class="bc-from">Broadcast from ${esc(b.sender_name)} <span class="muted small">· ${esc(timeAgo(b.created_at))}</span></div><div class="bc-body">${esc(b.body)}</div></div>
+      <div class="bc-text"><div class="bc-from">Broadcast from ${esc(b.sender_name)} ${audTag(b)}<span class="muted small">· ${esc(timeAgo(b.created_at))}</span></div><div class="bc-body">${esc(b.body)}</div></div>
       <button class="icon-btn" data-action="hide-broadcast" data-id="${b.id}" title="Close" aria-label="Close this broadcast">${icon('x')}</button>
     </div>`).join('');
 }
 const canBroadcast = () => isAdmin() || state.me.department === 'HR';
+const AUDIENCES = [['All', 'All', 'users'], ['Office', 'Office', 'office'], ['Factory', 'Factory', 'factory'], ['Marketing', 'Marketing', 'globe']];
+const audTag = (b) => `<span class="aud-tag">${b.audience && b.audience !== 'All' ? `To ${esc(b.audience)}` : 'To all'}</span>`;
 async function openBroadcast() {
   let list;
   try { list = await api('GET', '/api/broadcasts'); } catch (e) { return handleError(e); }
   const can = canBroadcast();
   const canRemove = (b) => isAdmin() || (can && b.created_by === state.me.id);
   openModal(`
-    ${modalHead('Broadcast', can ? 'Your message goes to <b>everybody</b> in the tracker: admins, managers and employees.' : 'Messages for everybody from the admins and HR.')}
+    ${modalHead('Broadcast', can ? 'Choose who gets it: everybody, or one section. The admins always get a copy.' : 'Messages from the admins and HR.')}
     <div class="modal-body">
       ${can ? `<form id="bc-form" novalidate>
-        <textarea name="body" rows="4" maxlength="2000" placeholder="Type a message for everyone, e.g. The factory is closed on Friday for Diwali." aria-label="Broadcast message"></textarea>
+        <p class="label-sm" style="margin:0 0 8px">Send to</p>
+        <div class="seg aud-seg" role="radiogroup" aria-label="Send to">${AUDIENCES.map(([v, l, ic], i) =>
+          `<button type="button" role="radio" data-aud="${v}" class="${i === 0 ? 'active' : ''}" aria-checked="${i === 0}">${icon(ic, 'sm')} ${l}</button>`).join('')}</div>
+        <textarea name="body" rows="4" maxlength="2000" placeholder="Type your message, e.g. The factory is closed on Friday for Diwali." aria-label="Broadcast message"></textarea>
         <p class="form-error" id="form-error"></p>
-        <button type="submit" class="btn primary">${icon('send', 'sm')} Send to everyone</button>
+        <button type="submit" class="btn primary" id="bc-send">${icon('send', 'sm')} Send to everyone</button>
       </form>
       <p class="label-sm" style="margin-top:22px">Sent before</p>` : ''}
       <div class="bc-list">${list.length ? list.map((b) => `<div class="bc-row" data-id="${b.id}">
           <span class="bc-ic sm">${icon('megaphone', 'sm')}</span>
-          <div class="bc-text"><div class="bc-body">${esc(b.body)}</div><div class="muted small">${esc(b.sender_name)} · ${esc(timeAgo(b.created_at))}</div></div>
+          <div class="bc-text"><div class="bc-body">${esc(b.body)}</div><div class="muted small">${audTag(b)} ${esc(b.sender_name)} · ${esc(timeAgo(b.created_at))}</div></div>
           ${canRemove(b) ? `<button type="button" class="btn sm ghost" data-bc="delete" title="Remove for everyone">${icon('trash', 'sm')}</button>` : ''}
         </div>`).join('') : emptyInline('No broadcasts yet.')}</div>
     </div>`, 'sm');
   const err = $('#form-error');
+  let audience = 'All';
   if (can) $('#bc-form textarea').focus();
+  if (can) $('.aud-seg').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-aud]'); if (!b) return;
+    audience = b.dataset.aud;
+    $$('.aud-seg [data-aud]').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-checked', String(x === b)); });
+    $('#bc-send').innerHTML = `${icon('send', 'sm')} ${audience === 'All' ? 'Send to everyone' : `Send to ${audience}`}`;
+  });
   if (can) $('#bc-form').addEventListener('submit', async (ev) => {
     ev.preventDefault(); err.textContent = '';
     const body = ev.target.body.value.trim();
     if (!body) { err.textContent = 'Please type a message'; return; }
     const btn = ev.target.querySelector('button[type=submit]'); btn.disabled = true;
     try {
-      const r = await api('POST', '/api/broadcasts', { body });
+      const r = await api('POST', '/api/broadcasts', { body, audience });
       toast(`Broadcast sent to ${(r.sent_to === 1 ? '1 person' : r.sent_to + ' people')} 📢`, 'megaphone');
       closeModal(); await refresh();
     } catch (e) { err.textContent = e.message; btn.disabled = false; }
