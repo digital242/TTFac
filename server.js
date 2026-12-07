@@ -12,7 +12,6 @@ const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const SESSION_HOURS = 12;
-const MAX_ADMINS = 3;
 
 const SECTIONS = ['Office', 'Factory'];
 const DEPARTMENTS = [
@@ -85,15 +84,43 @@ function verifyPassword(password, stored) {
   return known.length === test.length && crypto.timingSafeEqual(known, test);
 }
 
-// Seed exactly three admin accounts on first run.
-const adminCount = db.prepare(`SELECT COUNT(*) AS c FROM users WHERE role='admin'`).get().c;
-if (adminCount === 0) {
-  const insert = db.prepare(
-    `INSERT INTO users (username, name, role, password_hash, must_change_password) VALUES (?, ?, 'admin', ?, 1)`
-  );
-  for (let i = 1; i <= MAX_ADMINS; i++) insert.run(`admin${i}`, `Admin ${i}`, hashPassword('Admin@123'));
-  console.log(`Seeded ${MAX_ADMINS} admin accounts: admin1, admin2, admin3 (password: Admin@123 — change on first login)`);
-}
+// The only three admin accounts. Nobody else can ever be an admin.
+const ADMIN_ACCOUNTS = [
+  { username: 'miten@frpmanholecover.com', name: 'Miten' },
+  { username: 'atul@frpmanholecover.com', name: 'Atul' },
+  { username: 'dhruv@frpmanholecover.com', name: 'Dhruv' },
+];
+const ADMIN_EMAILS = new Set(ADMIN_ACCOUNTS.map((a) => a.username.toLowerCase()));
+const isAllowedAdmin = (u) => u.role === 'admin' && ADMIN_EMAILS.has(String(u.username).toLowerCase());
+
+(function ensureAdmins() {
+  const findUser = db.prepare(`SELECT * FROM users WHERE username = ?`);
+  // Older installs used admin1..admin3: hand those accounts (and passwords) over to the named admins.
+  ADMIN_ACCOUNTS.forEach((a, i) => {
+    const legacy = findUser.get(`admin${i + 1}`);
+    if (legacy && legacy.role === 'admin' && !findUser.get(a.username)) {
+      db.prepare(`UPDATE users SET username=?, name=? WHERE id=?`).run(a.username, a.name, legacy.id);
+    }
+  });
+  for (const a of ADMIN_ACCOUNTS) {
+    const u = findUser.get(a.username);
+    if (!u) {
+      db.prepare(`INSERT INTO users (username, name, role, password_hash, must_change_password) VALUES (?, ?, 'admin', ?, 1)`)
+        .run(a.username, a.name, hashPassword('Admin@123'));
+      console.log(`Created admin ${a.username} (password: Admin@123 — must change at first login)`);
+    } else if (u.role !== 'admin' || !u.active) {
+      db.prepare(`UPDATE users SET role='admin', section=NULL, department=NULL, active=1 WHERE id=?`).run(u.id);
+    }
+  }
+  // Any other admin account is switched off and signed out.
+  for (const u of db.prepare(`SELECT * FROM users WHERE role='admin'`).all()) {
+    if (!isAllowedAdmin(u)) {
+      db.prepare(`UPDATE users SET active=0 WHERE id=?`).run(u.id);
+      db.prepare(`DELETE FROM sessions WHERE user_id=?`).run(u.id);
+      console.log(`Disabled unapproved admin account: ${u.username}`);
+    }
+  }
+})();
 
 // ---------------------------------------------------------------- helpers
 function send(res, status, body, headers = {}) {
@@ -170,6 +197,7 @@ function currentUser(req) {
   const row = db.prepare(
     `SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires_at > ? AND u.active = 1`
   ).get(token, Date.now());
+  if (row && row.role === 'admin' && !isAllowedAdmin(row)) return null;
   return row || null;
 }
 
@@ -226,13 +254,17 @@ function requireUser(ctx, ...roles) {
   return ctx.user;
 }
 
-route('GET', '/api/meta', () => ({ sections: SECTIONS, departments: DEPARTMENTS, statuses: STATUSES, priorities: PRIORITIES, roles: ROLES }));
+route('GET', '/api/meta', () => ({
+  sections: SECTIONS, departments: DEPARTMENTS, statuses: STATUSES, priorities: PRIORITIES, roles: ROLES,
+  admin_logins: ADMIN_ACCOUNTS.map((a) => ({ name: a.name, username: a.username })),
+}));
 
 route('POST', '/api/login', async (ctx) => {
   const { username, password } = ctx.body;
   const u = db.prepare(`SELECT * FROM users WHERE username = ?`).get(String(username || '').trim());
   if (!u || !verifyPassword(String(password || ''), u.password_hash)) fail(401, 'Invalid username or password');
-  if (!u.active) fail(403, 'This account is deactivated. Contact an admin.');
+  if (!u.active) fail(403, 'This account is switched off. Please contact an admin.');
+  if (u.role === 'admin' && !isAllowedAdmin(u)) fail(403, 'This account is not allowed to log in as admin.');
   db.prepare(`DELETE FROM sessions WHERE expires_at <= ?`).run(Date.now());
   const token = crypto.randomBytes(32).toString('hex');
   db.prepare(`INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)`)
@@ -283,7 +315,7 @@ route('POST', '/api/users', (ctx) => {
   requireUser(ctx, 'admin');
   const b = ctx.body;
   const role = oneOf(b.role, ROLES, 'role');
-  if (role === 'admin') fail(400, `Only ${MAX_ADMINS} admin accounts are allowed and they already exist`);
+  if (role === 'admin') fail(400, 'Admin access is only for Miten, Atul and Dhruv. Choose Manager or Employee.');
   const username = str(b.username, 'Username', { max: 40 });
   if (!/^[A-Za-z0-9._-]+$/.test(username)) fail(400, 'Username may only contain letters, numbers, dot, dash and underscore');
   const name = str(b.name, 'Name', { max: 80 });
@@ -435,7 +467,7 @@ route('POST', '/api/tasks/:id/comments', (ctx) => {
 });
 
 // ---------------------------------------------------------------- static files
-const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.ico': 'image/x-icon' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon' };
 function serveStatic(req, res, pathname) {
   const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
   const file = path.resolve(PUBLIC_DIR, rel);

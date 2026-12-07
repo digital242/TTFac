@@ -18,17 +18,21 @@
     <div class="auth-side">
       <img src="/logo-white.png" class="auth-logo" alt="Thermodrain">
       <p class="auth-tag">Task Tracker</p>
+      <div class="sumo-stage">
+        <img src="/sumo.webp" class="sumo" alt="Thermodrain sumo mascot squatting on a manhole cover" width="640" height="996">
+      </div>
+      <p class="sumo-line">Strong enough to carry every task 💪</p>
       <ul class="auth-points">
         <li>Office &amp; Factory tasks in one place</li>
-        <li>See what's due today at a glance</li>
         <li>Update progress in one tap</li>
       </ul>
     </div>
     <form id="login-form" class="auth-form" autocomplete="on">
       <h2>Welcome back</h2>
       <p class="muted">Log in with the username and password given by your admin.</p>
-      <label class="field">Username
-        <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required placeholder="e.g. ravi.kumar">
+      <div class="admin-pick" id="admin-pick"></div>
+      <label class="field">Username or email
+        <input name="username" id="login-username" autocomplete="username" autocapitalize="none" spellcheck="false" required placeholder="e.g. ravi.kumar">
       </label>
       <label class="field">Password
         <span class="pw-wrap">

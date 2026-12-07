@@ -427,3 +427,79 @@ select { appearance: none; padding-right: 34px; cursor: pointer; background: var
   .head-actions .seg { flex: 0 0 auto; }
   .toasts { top: 70px; bottom: auto; }
 }
+
+/* Sumo mascot */
+.auth-side { position: relative; overflow: hidden; }
+.sumo-stage { position: relative; display: flex; justify-content: center; margin: 18px 0 6px; }
+.sumo-stage::before { content: ""; position: absolute; left: 50%; bottom: 4%; width: 78%; aspect-ratio: 1; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.22) 0, rgba(255,255,255,0) 68%); }
+.sumo { position: relative; height: 270px; width: auto; filter: drop-shadow(0 14px 18px rgba(0,0,0,.35)); animation: sumo-in .6s ease-out; }
+@keyframes sumo-in { from { transform: translateY(16px); opacity: 0; } }
+.sumo-line { text-align: center; font-weight: 700; font-size: 17px; margin: 4px 0 18px; }
+.auth-points { gap: 8px; }
+.empty-sumo { width: 120px; height: auto; display: block; margin: 0 auto 12px; }
+.sumo-cheer { display: flex; align-items: center; gap: 18px; padding: 8px 4px; }
+.sumo-cheer img { width: 84px; height: auto; flex: 0 0 auto; }
+.sumo-cheer h3 { font-size: 18px; margin-bottom: 4px; }
+.sumo-cheer p { margin: 0; }
+@media (max-width: 700px) {
+  .sumo { height: 170px; }
+  .sumo-stage { margin-top: 10px; }
+  .sumo-line { margin-bottom: 0; font-size: 15px; }
+}
+.nav-item .count:empty { display: none; }
+@media (max-width: 700px) {
+  .auth { padding: 12px; align-items: flex-start; }
+  .auth-side { padding: 22px 22px 16px; }
+  .auth-logo { max-width: 200px; }
+  .auth-side .auth-tag { margin-top: 8px; font-size: 15px; }
+  .sumo { height: 120px; }
+  .sumo-stage { margin: 6px 0 0; }
+  .sumo-line { font-size: 14px; margin-top: 2px; }
+  .auth-form { padding: 22px 22px 26px; }
+  .auth-form h2 { font-size: 24px; }
+}
+
+/* Admin quick login */
+.admin-pick { margin-top: 18px; padding: 14px; background: var(--navy-50); border: 1px solid var(--border); border-radius: 16px; }
+.admin-pick:empty { display: none; }
+.admin-pick .label-sm { margin-bottom: 10px; }
+.admin-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.admin-chip { display: inline-flex; align-items: center; gap: 8px; border: 2px solid var(--border); background: var(--white); color: var(--navy); font-weight: 700; padding: 5px 14px 5px 5px; border-radius: 999px; cursor: pointer; min-height: 42px; }
+.admin-chip:hover { border-color: var(--navy-300); }
+.admin-chip.active { border-color: var(--navy); background: var(--navy); color: var(--white); }
+.admin-chip.active .avatar { background: var(--white); color: var(--navy); }
+
+/* ---------- Glass effect ---------- */
+.auth { position: relative; overflow: hidden; isolation: isolate; background: var(--white); }
+.auth::before, .auth::after { content: ""; position: absolute; z-index: -1; border-radius: 50%; filter: blur(70px); opacity: .55; pointer-events: none; }
+.auth::before { width: 520px; height: 520px; left: -120px; top: -140px; background: radial-gradient(circle, #2f4f94 0, #0a2463 70%); animation: float-a 14s ease-in-out infinite alternate; }
+.auth::after { width: 460px; height: 460px; right: -120px; bottom: -160px; background: radial-gradient(circle, #5671ad 0, #1b3a7a 70%); animation: float-b 16s ease-in-out infinite alternate; }
+@keyframes float-a { to { transform: translate(80px, 60px) scale(1.08); } }
+@keyframes float-b { to { transform: translate(-70px, -50px) scale(1.1); } }
+.auth-card {
+  background: rgba(255,255,255,.55);
+  -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid rgba(255,255,255,.7);
+  box-shadow: 0 24px 60px rgba(5,22,64,.22), inset 0 1px 0 rgba(255,255,255,.8);
+}
+.auth-side {
+  background: linear-gradient(160deg, rgba(10,36,99,.88) 0%, rgba(5,22,64,.92) 100%);
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  border-right: 1px solid rgba(255,255,255,.12);
+}
+.auth-side::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(135deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,0) 40%); }
+.auth-form input { background: rgba(255,255,255,.75); }
+.auth-form input:focus { background: var(--white); }
+.admin-pick { background: rgba(255,255,255,.45); border: 1px solid rgba(255,255,255,.8); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 4px 14px rgba(10,36,99,.08); }
+.admin-chip { background: rgba(255,255,255,.7); }
+
+/* Frosted bars and overlays inside the app */
+.mobile-top { background: rgba(10,36,99,.86); -webkit-backdrop-filter: blur(16px) saturate(160%); backdrop-filter: blur(16px) saturate(160%); }
+.bottom-nav { background: rgba(255,255,255,.78); -webkit-backdrop-filter: blur(18px) saturate(180%); backdrop-filter: blur(18px) saturate(180%); }
+.modal-backdrop, .drawer-backdrop { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); background: rgba(5,22,64,.35); }
+.toast { background: rgba(10,36,99,.88); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,.14); }
+.stat.feature { box-shadow: 0 10px 26px rgba(10,36,99,.28), inset 0 1px 0 rgba(255,255,255,.18); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .auth-card { background: var(--white); }
+  .admin-pick { background: var(--navy-50); }
+}

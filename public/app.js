@@ -126,8 +126,15 @@ function show(view) { for (const id of ['login-view', 'pw-view', 'app-view']) $(
 
 async function boot() {
   try { state.meta = await api('GET', '/api/meta'); } catch { toast('Cannot reach the server', 'alert'); return; }
+  renderAdminPick();
   try { const { user } = await api('GET', '/api/me'); await afterLogin(user); }
   catch { show('login-view'); $('#login-form [name=username]').focus(); }
+}
+
+function renderAdminPick() {
+  const list = state.meta.admin_logins || [];
+  $('#admin-pick').innerHTML = list.length ? `<p class="label-sm">Admin login — tap your name</p>
+    <div class="admin-chips">${list.map((a) => `<button type="button" class="admin-chip" data-action="pick-admin" data-username="${esc(a.username)}">${avatar(a.name, 'sm')}<span>${esc(a.name)}</span></button>`).join('')}</div>` : '';
 }
 
 async function afterLogin(user) {
@@ -253,13 +260,13 @@ function renderDashboard() {
     const open = T.filter(isOpen).sort(byUrgency);
     main = `<div class="card card-pad">
       <div class="card-head"><h3>${icon('tasks')} My to-do list</h3><button class="link-btn" data-action="go" data-page="tasks">See all →</button></div>
-      ${open.length ? open.slice(0, 8).map(taskLine).join('') : emptyInline('You\'re all caught up! 🎉 No open tasks right now.')}
+      ${open.length ? open.slice(0, 8).map(taskLine).join('') : sumoCheer('You\'re all caught up! 🎉', 'No open tasks right now. Enjoy the moment.')}
     </div>`;
   } else {
     const attention = T.filter((t) => isOverdue(t) || dueSoon(t, 3)).sort(byUrgency);
     main = `<div class="card card-pad">
       <div class="card-head"><h3>${icon('alert')} Needs attention</h3><button class="link-btn" data-action="stat" data-key="overdue">See late tasks →</button></div>
-      ${attention.length ? attention.slice(0, 7).map(taskLine).join('') : emptyInline('Nothing late or due in the next 3 days. 👍')}
+      ${attention.length ? attention.slice(0, 7).map(taskLine).join('') : sumoCheer('All under control 👍', 'Nothing is late or due in the next 3 days.')}
     </div>`;
   }
 
@@ -283,6 +290,7 @@ function byUrgency(a, b) {
   const pr = { Urgent: 0, High: 1, Medium: 2, Low: 3 };
   return (a.due_date || '9999').localeCompare(b.due_date || '9999') || pr[a.priority] - pr[b.priority];
 }
+const sumoCheer = (title, msg) => `<div class="sumo-cheer"><img src="/sumo-sm.webp" alt="" width="240" height="374"><div><h3>${esc(title)}</h3><p class="muted">${esc(msg)}</p></div></div>`;
 const emptyInline = (msg) => `<div class="empty-inline">${icon('sparkle')}<span>${esc(msg)}</span></div>`;
 
 function sectionCards(T) {
@@ -411,7 +419,7 @@ function emptyState() {
   const msg = { employee: ['No tasks yet 🎉', 'When your manager gives you a task, it will show up here.'],
     manager: ['No tasks yet', 'Give your first task to someone in your team.'],
     admin: ['No tasks yet', state.assignable.length ? 'Give the first task to a manager or employee.' : 'Start by adding people on the People page, then give them tasks.'] }[state.me.role];
-  return `<div class="empty"><div class="empty-ic">${icon('inbox')}</div><h3>${msg[0]}</h3><p>${msg[1]}</p>
+  return `<div class="empty"><img src="/sumo-sm.webp" class="empty-sumo" alt="" width="240" height="374"><h3>${msg[0]}</h3><p>${msg[1]}</p>
     ${isStaff() ? (state.assignable.length ? `<button class="btn primary" data-action="new-task">${icon('plus')} Give a task</button>` : isAdmin() ? `<button class="btn primary" data-action="go" data-page="users">${icon('users')} Add people</button>` : '') : ''}</div>`;
 }
 
@@ -818,6 +826,11 @@ const actions = {
   'close-modal': () => closeModal(),
   'close-drawer': () => closeDrawer(),
   'toggle-pw': (el) => { const i = document.getElementById(el.dataset.target); const s = i.type === 'password'; i.type = s ? 'text' : 'password'; el.textContent = s ? 'Hide' : 'Show'; },
+  'pick-admin': (el) => {
+    $$('.admin-chip').forEach((c) => c.classList.toggle('active', c === el));
+    $('#login-username').value = el.dataset.username;
+    $('#login-password').focus();
+  },
   'new-task': async () => { await loadData(); openTaskForm(null); },
   'assign-to': async (el) => { await loadData(); openTaskForm(null, Number(el.dataset.id)); },
   'open-task': (el) => openTask(Number(el.dataset.id)),

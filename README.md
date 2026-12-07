@@ -36,12 +36,18 @@ Open http://localhost:3000. Set `PORT` to use a different port, and `DATA_DIR` t
 
 ## First login
 
-On first start, the three admin accounts are created:
+Only these three people can ever log in as **admin**:
 
-- `admin1`, `admin2`, `admin3`, all with password `Admin@123`
+- Miten: `miten@frpmanholecover.com`
+- Atul: `atul@frpmanholecover.com`
+- Dhruv: `dhruv@frpmanholecover.com`
 
-Each admin must set a new password at first login. No more admin accounts can be created.
-Admins then add managers and employees from the **Users** page. New users also choose their own password at first login.
+On first start each gets the temporary password `Admin@123` and must choose a new one at first login.
+On the login screen they can tap their name under **Admin login** so they don't have to type the email.
+The server enforces this list: no other account can be made admin, and any other admin account is switched off.
+To change the admin list, edit `ADMIN_ACCOUNTS` at the top of `server.js` and restart.
+
+Admins then add managers and employees from the **People** page. New users also choose their own password at first login.
 
 ## Data
 
