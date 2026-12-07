@@ -11,7 +11,7 @@ A web task tracker for Thermodrain with three sections, **Office**, **Factory** 
 | **Employee** | Sees **only their own tasks**. Creates tasks for themselves (**Create task**), updates status (Pending / In Progress / On Hold / Completed) and adds comments. |
 
 Departments: HR, Store, Purchase, Export, Account, Finance, Production, Marketing, Digital Marketing, Operation.
-Each manager and employee belongs to one section and one department. Office and Factory use the ten fixed
+Each manager and employee belongs to one section and one department. Office and Factory use the eleven fixed
 departments. **Marketing is split by region**: admins open **Departments → Marketing regions**, type a region
 and save it, then add its manager right there (a region can have several managers). Regions can be renamed
 (people and tasks move with the new name) and removed once nobody and nothing is in them.
