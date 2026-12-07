@@ -13,6 +13,17 @@ A web task tracker for Thermodrain with two sections, **Office** and **Factory**
 Departments: HR, Store, Purchase, Export, Account, Finance, Production, Marketing, Digital Marketing, Operation.
 Each manager and employee belongs to one section (Office or Factory) and one department.
 
+## What it looks like
+
+- **Home** page for each role: greeting, today's numbers, what needs attention, and progress.
+  Admins also see Office vs Factory and every department; managers see their team's workload.
+- **Tasks** as a **Board** (drag cards between To do / In Progress / On Hold / Completed) or a **List**.
+  One-tap **Start** and **Done** buttons. Friendly due dates such as "Due tomorrow" and "2 days late".
+- Tap any task to open its panel: change status, read and post updates.
+- **People** (admin): add people with an auto-filled username and a generated starting password,
+  then copy the login details to share.
+- Works on phones, with a bottom tab bar. Uses the Inter font (bundled, works offline) and the Thermodrain logo.
+
 ## Run it
 
 Requires Node.js 22.5 or newer. There are no packages to install.

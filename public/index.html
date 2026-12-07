@@ -2,129 +2,106 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a2463">
 <title>Thermodrain Task Tracker</title>
+<link rel="icon" type="image/png" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
 
 <!-- Login -->
-<section id="login-view" class="center-view hidden">
-  <form id="login-form" class="card auth-card">
-    <div class="brand-block">
-      <div class="logo">TD</div>
-      <h1>THERMODRAIN</h1>
-      <p class="muted">Task Tracker</p>
+<section id="login-view" class="auth hidden">
+  <div class="auth-card">
+    <div class="auth-side">
+      <img src="/logo-white.png" class="auth-logo" alt="Thermodrain">
+      <p class="auth-tag">Task Tracker</p>
+      <ul class="auth-points">
+        <li>Office &amp; Factory tasks in one place</li>
+        <li>See what's due today at a glance</li>
+        <li>Update progress in one tap</li>
+      </ul>
     </div>
-    <label>Username<input name="username" autocomplete="username" required></label>
-    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
-    <p class="error" id="login-error"></p>
-    <button class="btn primary full" type="submit">Log in</button>
-  </form>
+    <form id="login-form" class="auth-form" autocomplete="on">
+      <h2>Welcome back</h2>
+      <p class="muted">Log in with the username and password given by your admin.</p>
+      <label class="field">Username
+        <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required placeholder="e.g. ravi.kumar">
+      </label>
+      <label class="field">Password
+        <span class="pw-wrap">
+          <input name="password" id="login-password" type="password" autocomplete="current-password" required placeholder="Your password">
+          <button type="button" class="pw-toggle" data-action="toggle-pw" data-target="login-password">Show</button>
+        </span>
+      </label>
+      <p class="form-error" id="login-error" role="alert"></p>
+      <button class="btn primary block lg" type="submit">Log in</button>
+      <p class="muted small center">Forgot your password? Ask an admin to reset it.</p>
+    </form>
+  </div>
 </section>
 
 <!-- Forced password change -->
-<section id="pw-view" class="center-view hidden">
-  <form id="pw-form" class="card auth-card">
-    <h2>Set a new password</h2>
-    <p class="muted">For security, please change your password before continuing.</p>
-    <label>Current password<input name="current_password" type="password" required></label>
-    <label>New password (min 8 characters)<input name="new_password" type="password" minlength="8" required></label>
-    <label>Confirm new password<input name="confirm" type="password" minlength="8" required></label>
-    <p class="error" id="pw-error"></p>
-    <button class="btn primary full" type="submit">Save password</button>
-    <button class="btn link full" type="button" data-action="logout">Log out</button>
-  </form>
+<section id="pw-view" class="auth hidden">
+  <div class="auth-card narrow">
+    <form id="pw-form" class="auth-form">
+      <img src="/logo.png" class="form-logo" alt="Thermodrain">
+      <h2>Create your own password</h2>
+      <p class="muted">This is your first login. Choose a new password that only you know.</p>
+      <label class="field">Current (temporary) password
+        <input name="current_password" type="password" required autocomplete="current-password">
+      </label>
+      <label class="field">New password <span class="hint">at least 8 characters</span>
+        <input name="new_password" type="password" minlength="8" required autocomplete="new-password">
+      </label>
+      <label class="field">Type the new password again
+        <input name="confirm" type="password" minlength="8" required autocomplete="new-password">
+      </label>
+      <p class="form-error" id="pw-error" role="alert"></p>
+      <button class="btn primary block lg" type="submit">Save and continue</button>
+      <button class="btn ghost block" type="button" data-action="logout">Log out</button>
+    </form>
+  </div>
 </section>
 
-<!-- Main app -->
-<div id="app-view" class="hidden">
-  <header class="topbar">
-    <div class="topbar-left">
-      <div class="logo small">TD</div>
-      <div>
-        <div class="brand-name">THERMODRAIN</div>
-        <div class="brand-sub">Task Tracker</div>
-      </div>
+<!-- App -->
+<div id="app-view" class="shell hidden">
+  <aside class="sidebar">
+    <div class="brand">
+      <img src="/logo-white.png" class="side-logo" alt="Thermodrain">
+      <div class="brand-sub">Task Tracker</div>
     </div>
-    <nav class="main-nav" id="main-nav"></nav>
-    <div class="topbar-right">
-      <div class="who">
-        <div id="who-name"></div>
-        <div id="who-meta" class="who-meta"></div>
-      </div>
-      <button class="btn ghost-light" data-action="change-password">Password</button>
-      <button class="btn ghost-light" data-action="logout">Log out</button>
+    <nav class="side-nav" id="side-nav"></nav>
+    <div class="side-foot" id="side-foot"></div>
+  </aside>
+
+  <header class="mobile-top">
+    <div class="brand">
+      <img src="/logo-white.png" class="top-logo" alt="Thermodrain">
     </div>
+    <button class="avatar-btn" data-action="account" id="mobile-avatar" aria-label="Account"></button>
   </header>
 
-  <main class="container">
-    <!-- Tasks page -->
-    <section id="tasks-page">
-      <div class="section-tabs" id="section-tabs">
-        <button data-section="" class="active">All</button>
-        <button data-section="Office">Office</button>
-        <button data-section="Factory">Factory</button>
-      </div>
+  <main class="main" id="page"></main>
 
-      <div class="stats" id="stats"></div>
+  <nav class="bottom-nav" id="bottom-nav"></nav>
+</div>
 
-      <div class="toolbar">
-        <input id="f-search" type="search" placeholder="Search tasks…">
-        <select id="f-department"><option value="">All departments</option></select>
-        <select id="f-status"><option value="">All statuses</option></select>
-        <select id="f-priority"><option value="">All priorities</option></select>
-        <select id="f-assignee" class="hidden"><option value="">All people</option></select>
-        <span class="spacer"></span>
-        <button class="btn primary hidden" id="new-task-btn">+ New task</button>
-      </div>
-
-      <div class="card table-card">
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Task</th><th>Section</th><th>Department</th><th>Assigned to</th>
-              <th>Assigned by</th><th>Priority</th><th>Due</th><th>Status</th>
-            </tr>
-          </thead>
-          <tbody id="task-rows"></tbody>
-        </table>
-        <p class="empty hidden" id="task-empty">No tasks to show.</p>
-      </div>
-    </section>
-
-    <!-- Users page -->
-    <section id="users-page" class="hidden">
-      <div class="page-head">
-        <h2 id="users-title">Users</h2>
-        <button class="btn primary hidden" id="new-user-btn">+ Add user</button>
-      </div>
-      <div class="section-tabs" id="user-section-tabs">
-        <button data-section="" class="active">All</button>
-        <button data-section="Office">Office</button>
-        <button data-section="Factory">Factory</button>
-      </div>
-      <div class="card table-card">
-        <table class="table">
-          <thead>
-            <tr><th>Name</th><th>Username</th><th>Role</th><th>Section</th><th>Department</th><th>Status</th><th></th></tr>
-          </thead>
-          <tbody id="user-rows"></tbody>
-        </table>
-      </div>
-    </section>
-  </main>
+<!-- Task drawer -->
+<div id="drawer" class="drawer hidden" aria-hidden="true">
+  <div class="drawer-backdrop" data-action="close-drawer"></div>
+  <aside class="drawer-panel" role="dialog" aria-modal="true" id="drawer-panel"></aside>
 </div>
 
 <!-- Modal -->
 <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
-  <div class="modal-box">
-    <button class="modal-close" data-action="close-modal" aria-label="Close">×</button>
-    <div id="modal-body"></div>
-  </div>
+  <div class="modal-backdrop" data-action="close-modal"></div>
+  <div class="modal-box" id="modal-box"></div>
 </div>
 
-<div id="toast" class="toast hidden"></div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
 
 <script src="/app.js"></script>
 </body>
