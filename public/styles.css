@@ -156,6 +156,7 @@ select { appearance: none; padding-right: 34px; cursor: pointer; background: var
 /* ---------- Dashboard ---------- */
 .dash-grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 18px; margin-bottom: 18px; }
 .split-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 18px; }
+.split-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .task-line { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; cursor: pointer; border: 1px solid transparent; }
 .task-line:hover { background: var(--navy-50); border-color: var(--border); }
 .task-line + .task-line { margin-top: 2px; }
@@ -640,3 +641,17 @@ select { appearance: none; padding-right: 34px; cursor: pointer; background: var
 .dept-quiet { margin-top: 16px; padding: 14px 16px; }
 .dept-quiet .label-sm { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 .chip.static { cursor: default; }
+
+/* Marketing regions */
+.region-list { margin-top: 14px; display: grid; gap: 8px; }
+.region-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--navy-100); border-radius: 14px; background: rgba(255,255,255,.6); }
+.region-info { flex: 1; min-width: 0; }
+.region-row .input-with-btn input { min-width: 0; }
+.region-mgrs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.region-mgrs .chip { display: inline-flex; align-items: center; gap: 4px; }
+.chip-x { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 0 0 2px; display: inline-flex; }
+.chip-x:hover { color: var(--navy); }
+.region-pick { margin-top: 6px; }
+.region-pick select { flex: 1; min-width: 0; margin: 0; }
+.region-row { align-items: flex-start; }
+.region-row > .btn { margin-top: 4px; }

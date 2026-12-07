@@ -22,6 +22,7 @@ const ICONS = {
   circle: '<circle cx="12" cy="12" r="9"/>',
   office: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/>',
   factory: '<path d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z"/><path d="M17 18h1M12 18h1M7 18h1"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
   layers: '<path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5M2 12l10 5 10-5"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/>',
   trash: '<path d="M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
@@ -155,11 +156,13 @@ async function boot() {
   catch { show('login-view'); $('#login-form [name=username]').focus(); }
 }
 
+let signupLinked = false;
 function renderAdminPick() {
   $('#login-username').placeholder = `name@${COMPANY()}`;
   $('#signup-email').placeholder = `name@${COMPANY()}`;
   $('#signup-section').innerHTML = options(state.meta.sections, '', 'Choose…');
   $('#signup-dept').innerHTML = options(state.meta.departments, '', 'Choose…');
+  if (!signupLinked) { signupLinked = true; linkUnits($('#signup-form'), () => $('#signup-section').value, $('#signup-dept'), $('#signup-dept-word')); }
 }
 function showAuth(which) {
   for (const id of ['login-form', 'signup-form', 'signup-done']) $('#' + id).classList.toggle('hidden', id !== which);
@@ -184,6 +187,31 @@ function navItems() {
   items.push(['requests', 'Requests', 'message']);
   return items;
 }
+// Sections: Office and Factory have departments; Marketing has regions (added by admins).
+const REGION_SECTION = () => (state.meta && state.meta.region_section) || 'Marketing';
+const isRegional = (s) => s === REGION_SECTION();
+const unitsOf = (s) => (!s ? [...state.meta.departments, ...(state.meta.regions || [])] : isRegional(s) ? (state.meta.regions || []) : state.meta.departments);
+const unitWord = (s) => (isRegional(s) ? 'Region' : 'Department');
+const secIcon = (s) => (s === 'Office' ? 'office' : s === 'Factory' ? 'factory' : 'globe');
+const sectionTabs = () => [['', 'All', 'layers'], ...state.meta.sections.map((s) => [s, s, secIcon(s)])];
+function unitOptions(section, chosen) {
+  const list = unitsOf(section);
+  if (isRegional(section) && !list.length) return `<option value="">No regions yet${isAdmin() ? ' — add one on the Departments page' : ''}</option>`;
+  return options(list, list.includes(chosen) ? chosen : '', `Choose a ${unitWord(section).toLowerCase()}…`);
+}
+// When the section changes, refill the department/region list and its label.
+function linkUnits(form, getSection, select, word, { blankAll = '' } = {}) {
+  const fill = () => {
+    const sec = getSection(); const keep = select.value;
+    const list = unitsOf(sec);
+    if (blankAll) select.innerHTML = options(list, list.includes(keep) ? keep : '', !sec ? blankAll : `All ${isRegional(sec) ? 'regions' : 'departments'}`);
+    else select.innerHTML = unitOptions(sec, keep);
+    if (word) word.textContent = sec ? unitWord(sec) : 'Department / region';
+  };
+  form.addEventListener('change', (ev) => { if (ev.target.name === 'section') fill(); });
+  return fill;
+}
+async function reloadMeta() { try { state.meta = await api('GET', '/api/meta'); } catch { /* keep the old one */ } }
 const roleLine = (u) => (u.role === 'admin' ? 'Admin · All sections' : `${cap(u.role)} · ${u.section} · ${u.department}`);
 
 function renderShell() {
@@ -277,7 +305,7 @@ function renderDeptPage() {
   const groups = [];
   for (const section of state.meta.sections) {
     if (df.section && df.section !== section) continue;
-    for (const department of state.meta.departments) {
+    for (const department of unitsOf(section)) {
       const open = state.tasks.filter((t) => isOpen(t) && t.section === section && t.department === department).sort(byOrder);
       groups.push({ section, department, open, managers: managersOf(section, department) });
     }
@@ -291,7 +319,7 @@ function renderDeptPage() {
     const shown = g.open.slice(0, 8);
     return `<section class="card dept-card">
       <header class="dept-head">
-        <span class="dept-ic">${icon(g.section === 'Office' ? 'office' : 'factory')}</span>
+        <span class="dept-ic">${icon(secIcon(g.section))}</span>
         <div class="dept-title"><h3>${esc(g.department)}</h3><div class="muted small">${esc(g.section)} · ${g.managers.length ? `Manager: ${esc(g.managers.map((m) => m.name).join(', '))}` : 'No manager yet'}</div></div>
         <div class="dept-counts"><span class="badge">${g.open.length} pending</span>${lateN ? `<span class="badge late">${lateN} late</span>` : ''}${needN ? `<span class="badge wait">${needN} need a person</span>` : ''}</div>
       </header>
@@ -302,13 +330,16 @@ function renderDeptPage() {
   $('#page').innerHTML = `
     <div class="page-head">
       <div><h1>Departments</h1><p>${total ? `${plural(total, 'pending task')} across ${plural(busy.length, 'department')}${late ? ` · <b>${late} late</b>` : ''}` : 'No pending tasks anywhere 🎉'}</p></div>
-      <div class="head-actions"><button class="btn primary" data-action="new-task">${icon('plus')} Give a task</button></div>
+      <div class="head-actions"><button class="btn" data-action="regions">${icon('globe')} Marketing regions</button>
+        <button class="btn primary" data-action="new-task">${icon('plus')} Give a task</button></div>
     </div>
-    <div class="toolbar-row"><div class="seg" role="group" aria-label="Section">${[['', 'All', 'layers'], ['Office', 'Office', 'office'], ['Factory', 'Factory', 'factory']].map(([v, l, ic]) =>
+    <div class="toolbar-row"><div class="seg" role="group" aria-label="Section">${sectionTabs().map(([v, l, ic]) =>
       `<button data-action="set-dsection" data-value="${v}" class="${df.section === v ? 'active' : ''}">${icon(ic, 'sm')} ${l}</button>`).join('')}</div></div>
+    ${(!df.section || isRegional(df.section)) && !(state.meta.regions || []).length ? `<div class="help-tip">${icon('globe')}<span><b>Marketing works by region.</b> Add your regions (for example North, South, Export) so you can put people and tasks in them.</span>
+      <button class="btn sm primary" data-action="regions">${icon('plus', 'sm')} Add a region</button></div>` : ''}
     <div class="dept-grid">${busy.map(card).join('')}</div>
     ${quiet.length ? `<div class="card dept-quiet"><p class="label-sm">${icon('checkCircle', 'sm')} Nothing pending</p>
-      <div class="chips">${quiet.map((g) => `<span class="chip static">${esc(g.department)} <span class="muted">· ${esc(g.section)}</span></span>`).join('')}</div></div>` : ''}`;
+      <div class="chips">${quiet.map((g) => `<span class="chip static">${icon(secIcon(g.section), 'sm')} ${esc(g.department)} <span class="muted">· ${esc(g.section)}</span></span>`).join('')}</div></div>` : ''}`;
 }
 
 function progressCard(T) {
@@ -386,12 +417,12 @@ const sumoCheer = (title, msg) => `<div class="sumo-cheer"><img src="/sumo-sm.we
 const emptyInline = (msg) => `<div class="empty-inline">${icon('sparkle')}<span>${esc(msg)}</span></div>`;
 
 function sectionCards(T) {
-  return `<div class="split-2">${state.meta.sections.map((s) => {
+  return `<div class="split-2 split-3">${state.meta.sections.map((s) => {
     const L = T.filter((t) => t.section === s);
     const done = L.filter((t) => !isOpen(t)).length;
     const pct = L.length ? Math.round((done / L.length) * 100) : 0;
     return `<div class="card card-pad section-card" data-action="section-tasks" data-section="${s}">
-      <div class="big-ic">${icon(s === 'Office' ? 'office' : 'factory', 'lg')}</div>
+      <div class="big-ic">${icon(secIcon(s), 'lg')}</div>
       <div style="flex:1">
         <h3>${s}</h3>
         <div class="mini-stats"><span><b>${L.filter(isOpen).length}</b>open</span><span><b>${done}</b>done</span><span><b>${L.filter(isOverdue).length}</b>late</span></div>
@@ -417,7 +448,26 @@ function departmentTable(T) {
     <div class="card-pad" style="padding-bottom:6px"><div class="card-head" style="margin:0"><h3>${icon('layers')} Departments</h3><span class="muted small">Tap a department to see its tasks</span></div></div>
     <div class="table-wrap"><table class="table">
       <thead><tr><th>Department</th><th>Office open</th><th>Factory open</th><th>Late</th><th class="hide-sm">Done</th></tr></thead>
-      <tbody>${rows}</tbody></table></div></div>`;
+      <tbody>${rows}</tbody></table></div></div>${regionTable(T)}`;
+}
+function regionTable(T) {
+  const regions = state.meta.regions || [];
+  const rows = regions.map((r) => {
+    const L = T.filter((t) => isRegional(t.section) && t.department === r);
+    const done = L.filter((t) => !isOpen(t)).length;
+    const pct = L.length ? Math.round((done / L.length) * 100) : 0;
+    const m = managersOf(REGION_SECTION(), r);
+    return `<tr class="clickable" data-action="dept-tasks" data-dept="${esc(r)}" data-section="${esc(REGION_SECTION())}">
+      <td class="t">${esc(r)}</td><td>${m.length ? esc(m.map((x) => x.name).join(', ')) : '<span class="muted">No manager yet</span>'}</td>
+      <td>${L.filter(isOpen).length}</td><td>${L.filter(isOverdue).length || '—'}</td>
+      <td class="hide-sm"><div class="bar-cell"><div class="progress"><i style="width:${pct}%"></i></div><span>${pct}%</span></div></td>
+    </tr>`;
+  }).join('');
+  return `<div class="card" style="margin-top:18px">
+    <div class="card-pad" style="padding-bottom:6px"><div class="card-head" style="margin:0"><h3>${icon('globe')} Marketing regions</h3><button class="link-btn" data-action="regions">${regions.length ? 'Add or change regions →' : 'Add a region →'}</button></div></div>
+    ${regions.length ? `<div class="table-wrap"><table class="table">
+      <thead><tr><th>Region</th><th>Manager</th><th>Open</th><th>Late</th><th class="hide-sm">Done</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>` : `<div class="card-pad" style="padding-top:4px">${emptyInline('No regions yet. Add regions like North, South or Export to split Marketing.')}</div>`}</div>`;
 }
 
 function teamCard(T) {
@@ -462,14 +512,14 @@ function renderTasksPage() {
       <button class="icon-btn x" data-action="hide-tip" aria-label="Hide tip">${icon('x')}</button></div>` : ''}
     <div class="toolbar-row">
       <div class="seg" role="group" aria-label="Section">
-        ${[['', 'All', 'layers'], ['Office', 'Office', 'office'], ['Factory', 'Factory', 'factory']].map(([v, l, ic]) =>
+        ${sectionTabs().map(([v, l, ic]) =>
           `<button data-action="set-section" data-value="${v}" class="${f.section === v ? 'active' : ''}">${icon(ic, 'sm')} ${l}</button>`).join('')}
       </div>
       <div class="chips">${quick.map(([v, l]) => `<button class="chip ${f.quick === v ? 'active' : ''}" data-action="set-quick" data-value="${v}">${l} <span class="n">${counts[v]}</span></button>`).join('')}</div>
     </div>
     <div class="filters">
       <label class="search">${icon('search')}<input type="search" data-filter="search" placeholder="Search tasks…" value="${esc(f.search)}" aria-label="Search tasks"></label>
-      ${me.role === 'admin' ? `<select data-filter="department" aria-label="Department">${options(state.meta.departments, f.department, 'All departments')}</select>` : ''}
+      ${me.role === 'admin' ? `<select data-filter="department" aria-label="${f.section ? unitWord(f.section) : 'Department or region'}">${options(unitsOf(f.section), f.department, f.section ? `All ${isRegional(f.section) ? 'regions' : 'departments'}` : 'All departments & regions')}</select>` : ''}
       <select data-filter="priority" aria-label="Priority">${options(state.meta.priorities, f.priority, 'Any priority')}</select>
       ${state.view === 'list' ? `<select data-filter="status" aria-label="Status">${options(state.meta.statuses, f.status, 'Any status')}</select>` : ''}
       ${isStaff() ? `<select data-filter="assignee" aria-label="Person"><option value="">Everyone</option>${state.assignable.map((u) => `<option value="${u.id}" ${String(u.id) === f.assignee ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>` : ''}
@@ -581,7 +631,7 @@ async function openTask(id, silent) {
       <h2>${esc(t.title)}</h2>
       <div class="badge-row">
         <span class="badge p-${cls(t.priority)}">${icon('flag', 'sm')}${esc(t.priority)} priority</span>
-        <span class="tag">${icon(t.section === 'Office' ? 'office' : 'factory', 'sm')}${esc(t.section)}</span>
+        <span class="tag">${icon(secIcon(t.section), 'sm')}${esc(t.section)}</span>
         <span class="tag">${esc(t.department)}</span>
       </div>
       <p class="label-sm">Status — tap to change</p>
@@ -760,9 +810,10 @@ function openTaskForm(task, presetUserId) {
         </div>
         ${admin ? `<div id="mode-dept" class="${mode === 'dept' ? '' : 'hidden'}">
           <div class="field">Section
-            <div class="pills">${state.meta.sections.map((s) => `<label class="pill"><input type="radio" name="section" value="${s}" ${(t.section || 'Office') === s ? 'checked' : ''}><span>${icon(s === 'Office' ? 'office' : 'factory', 'sm')}${s}</span></label>`).join('')}</div>
+            <div class="pills">${state.meta.sections.map((s) => `<label class="pill"><input type="radio" name="section" value="${s}" ${(t.section || 'Office') === s ? 'checked' : ''}><span>${icon(secIcon(s), 'sm')}${s}</span></label>`).join('')}</div>
           </div>
-          <label class="field">Department<select name="department" id="dept-select">${options(state.meta.departments, needsPerson(t) ? t.department : '', 'Choose a department…')}</select></label>
+          <label class="field"><span id="dept-word">${unitWord(t.section || 'Office')}</span><select name="department" id="dept-select">${unitOptions(t.section || 'Office', needsPerson(t) ? t.department : '')}</select></label>
+          <label class="field">Who in it should do it? <span class="hint">optional</span><select name="dept_person" id="dept-person"></select></label>
         </div>` : ''}
         ${selfOnly ? `<div class="assign-hint">${icon('user', 'sm')}<span>This task will be on <b>your</b> list.</span></div>` : '<div class="assign-hint" id="assign-hint"></div>'}
         <div class="field">How important is it?
@@ -792,7 +843,24 @@ function openTaskForm(task, presetUserId) {
     $('#mode-dept').classList.toggle('hidden', mode !== 'dept');
     hint();
   }));
-  form.addEventListener('change', (ev) => { if (ev.target.name === 'section' || ev.target.name === 'department') hint(); });
+  if (admin) linkUnits(form, () => ($('#task-form [name=section]:checked') || {}).value, $('#dept-select'), $('#dept-word'));
+  // Admins giving a task to a department can also pick the employee in it straight away.
+  const fillDeptPeople = () => {
+    const sel = $('#dept-person'); if (!sel) return;
+    const sec = ($('#task-form [name=section]:checked') || {}).value; const dept = $('#dept-select').value;
+    const inDept = state.assignable.filter((u) => u.section === sec && u.department === dept)
+      .sort((x, y) => (x.role === y.role ? x.name.localeCompare(y.name) : x.role === 'employee' ? -1 : 1));
+    const keep = sel.value;
+    sel.innerHTML = `<option value="">${dept ? 'Let the manager choose' : 'Choose a department first'}</option>` +
+      inDept.map((u) => `<option value="${u.id}" ${String(u.id) === keep ? 'selected' : ''}>${esc(u.name)}${u.role === 'manager' ? ' (manager)' : ''}</option>`).join('');
+    sel.disabled = !dept || !inDept.length;
+    if (dept && !inDept.length) sel.innerHTML = '<option value="">Nobody in it yet</option>';
+  };
+  fillDeptPeople();
+  form.addEventListener('change', (ev) => {
+    if (ev.target.name === 'section' || ev.target.name === 'department') fillDeptPeople();
+    if (['section', 'department', 'dept_person'].includes(ev.target.name)) hint();
+  });
   hint();
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -802,9 +870,10 @@ function openTaskForm(task, presetUserId) {
     if (!body.title.trim()) { err.textContent = 'Please write what needs to be done'; return; }
     let who = '';
     if (mode === 'dept') {
-      if (!fd.department) { err.textContent = 'Please choose a department'; return; }
-      Object.assign(body, { to_department: true, section: fd.section, department: fd.department });
-      who = `${fd.department} (${fd.section})`;
+      if (!fd.department) { err.textContent = `Please choose a ${unitWord(fd.section).toLowerCase()}`; return; }
+      const direct = fd.dept_person && state.assignable.find((u) => String(u.id) === fd.dept_person);
+      if (direct) { body.assigned_to = direct.id; who = firstName(direct.name); }
+      else { Object.assign(body, { to_department: true, section: fd.section, department: fd.department }); who = `${fd.department} (${fd.section})`; }
     } else if (selfOnly) {
       body.assigned_to = state.me.id; who = 'you';
     } else {
@@ -829,17 +898,20 @@ function updateAssignHint(mode) {
   if (mode === 'dept') {
     const section = ($('#task-form [name=section]:checked') || {}).value; const dept = $('#dept-select').value;
     if (!dept) { hint.innerHTML = ''; return; }
+    const pid = ($('#dept-person') || {}).value;
+    const direct = pid && state.assignable.find((u) => String(u.id) === pid);
+    if (direct) { hint.classList.remove('warn'); hint.innerHTML = `${icon('user', 'sm')}<span>Goes straight to <b>${esc(direct.name)}</b> in ${esc(section)} · ${esc(dept)}.</span>`; return; }
     const m = managersOf(section, dept);
     hint.innerHTML = m.length
       ? `${icon('building', 'sm')}<span><b>${esc(m.map((x) => x.name).join(', '))}</b> (${esc(section)} · ${esc(dept)} manager) will pick who does it.</span>`
-      : `${icon('alert', 'sm')}<span><b>${esc(section)} · ${esc(dept)}</b> has no manager yet, so nobody can assign this. Add a manager on the People page first.</span>`;
+      : `${icon('alert', 'sm')}<span><b>${esc(section)} · ${esc(dept)}</b> has no manager yet. Pick the person above, or add a manager on the People page.</span>`;
     hint.classList.toggle('warn', !m.length);
     return;
   }
   hint.classList.remove('warn');
   const id = $('#assign-picker input[type=hidden]').value;
   const u = state.assignable.find((x) => String(x.id) === id);
-  hint.innerHTML = u ? `${icon(u.section === 'Office' ? 'office' : 'factory', 'sm')} This task will appear in <b>${esc(u.section)}</b> · <b>${esc(u.department)}</b>` : '';
+  hint.innerHTML = u ? `${icon(secIcon(u.section), 'sm')} This task will appear in <b>${esc(u.section)}</b> · <b>${esc(u.department)}</b>` : '';
 }
 
 /* ---- manager (or admin) picks the person for a department task */
@@ -894,7 +966,7 @@ function openDownload() {
           </div></div>` : ''}
         ${admin ? `<div class="grid-2">
           <label class="field">Section<select name="section">${options(state.meta.sections, '', 'All sections')}</select></label>
-          <label class="field">Department<select name="department">${options(state.meta.departments, '', 'All departments')}</select></label>
+          <label class="field"><span id="dl-dept-word">Department / region</span><select name="department">${options(unitsOf(''), '', 'All departments & regions')}</select></label>
         </div>` : ''}
         ${admin || mgr ? `<div class="field ${mgr ? 'hidden' : ''}" id="dl-person">One person only? <span class="hint">optional — leave empty for everyone</span>
           ${pickerHtml('dl-picker', { placeholder: 'Type a name…', name: 'person' })}</div>` : ''}
@@ -921,6 +993,7 @@ function openDownload() {
     </form>`);
   mountPicker('dl-picker', people);
   const form = $('#dl-form');
+  if (admin) linkUnits(form, () => form.section.value, form.department, $('#dl-dept-word'), { blankAll: 'All departments & regions' });
   form.addEventListener('change', (ev) => {
     if (ev.target.name !== 'period') return;
     $('#dl-custom').classList.toggle('hidden', ev.target.value !== 'custom');
@@ -1012,6 +1085,91 @@ function showSheetsHelp(name, secret) {
     <div class="modal-foot"><button class="btn primary" data-action="close-modal">Got it</button></div>`, 'sm');
 }
 
+/* ================================================================ Marketing regions (admins) */
+// People an admin can make the manager of a region: anyone active and approved who isn't already one.
+const regionCandidates = (region) => state.users
+  .filter((u) => u.role !== 'admin' && u.active && u.approved !== false && !(u.role === 'manager' && u.section === REGION_SECTION() && u.department === region))
+  .sort((a, b) => ((b.section === REGION_SECTION() && b.department === region) - (a.section === REGION_SECTION() && a.department === region)) || a.name.localeCompare(b.name));
+async function openRegions(focusName) {
+  let list;
+  try { list = await api('GET', '/api/regions'); } catch (e) { return handleError(e); }
+  const used = (r) => [r.people && `${r.people} ${r.people === 1 ? 'person' : 'people'}`, r.tasks && `${r.tasks} ${r.tasks === 1 ? 'task' : 'tasks'}`].filter(Boolean).join(' · ') || 'Nobody here yet';
+  openModal(`
+    ${modalHead('Marketing regions', 'Type a region and save it, then add its manager. A region can have more than one manager.')}
+    <div class="modal-body">
+      <form id="region-add" novalidate>
+        <span class="input-with-btn">
+          <input name="name" maxlength="40" placeholder="Type a region name" aria-label="New region name" autocomplete="off">
+          <button type="submit" class="btn primary">${icon('plus', 'sm')} Add region</button>
+        </span>
+      </form>
+      <p class="form-error" id="form-error"></p>
+      <div class="region-list">${list.length ? list.map((r) => `
+        <div class="region-row" data-id="${r.id}" data-name="${esc(r.name)}">
+          <span class="dept-ic">${icon('globe')}</span>
+          <div class="region-info"><b>${esc(r.name)}</b><div class="muted small">${esc(used(r))}</div>
+            <div class="region-mgrs">${managersOf(REGION_SECTION(), r.name).map((m) => `<span class="chip static">${icon('users', 'sm')} ${esc(m.name)}
+              <button type="button" class="chip-x" data-region="unmanage" data-uid="${m.id}" title="Stop ${esc(m.name)} managing ${esc(r.name)}" aria-label="Remove ${esc(m.name)} as manager">${icon('x', 'sm')}</button></span>`).join('')}
+              <button type="button" class="link-btn" data-region="add-mgr">${icon('plus', 'sm')} Add manager</button></div>
+            <div class="region-pick hidden"><span class="input-with-btn">
+              <select aria-label="Choose the manager of ${esc(r.name)}"><option value="">Choose a person…</option>${regionCandidates(r.name).map((u) => `<option value="${u.id}">${esc(u.name)}${u.section === REGION_SECTION() && u.department === r.name ? '' : ` — now ${esc(u.section || '')} · ${esc(u.department || '')}`}</option>`).join('')}</select>
+              <button type="button" class="btn sm primary" data-region="save-mgr">${icon('check', 'sm')} Save</button></span>
+              <p class="muted small" style="margin:6px 0 0">${regionCandidates(r.name).length ? `They become a manager of ${esc(r.name)}. Someone from another section moves to Marketing · ${esc(r.name)}.` : 'Nobody to choose yet. Add people on the People page first.'}</p></div>
+          </div>
+          <button type="button" class="btn sm ghost" data-region="rename" title="Rename">${icon('edit', 'sm')}</button>
+          <button type="button" class="btn sm ghost" data-region="delete" title="Remove">${icon('trash', 'sm')}</button>
+        </div>`).join('') : emptyInline('No regions yet. Type the first one above.')}</div>
+    </div>
+    <div class="modal-foot"><button class="btn primary" data-action="close-modal">Done</button></div>`, 'sm');
+  const err = $('#form-error');
+  const after = async (msg, focus) => { toast(msg, 'check'); await reloadMeta(); await refresh(); openRegions(focus); };
+  const openPick = (row) => {
+    row.querySelector('.region-pick').classList.remove('hidden');
+    row.querySelector('[data-region=add-mgr]').classList.add('hidden');
+    row.querySelector('.region-pick select').focus();
+  };
+  if (focusName) { const row = [...$$('.region-row')].find((x) => x.dataset.name === focusName); if (row) { openPick(row); row.scrollIntoView({ block: 'nearest' }); } }
+  $('#region-add').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); err.textContent = '';
+    const name = ev.target.name.value.trim();
+    if (!name) { err.textContent = 'Please type a region name'; return; }
+    try { const r = await api('POST', '/api/regions', { name }); await after(`${r.name} saved 👍 Now choose its manager.`, r.name); } catch (e) { err.textContent = e.message; }
+  });
+  $('.region-list').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('[data-region]'); if (!b) return;
+    const row = b.closest('.region-row'); const id = row.dataset.id; const old = row.dataset.name;
+    err.textContent = '';
+    if (b.dataset.region === 'add-mgr') { openPick(row); return; }
+    if (b.dataset.region === 'save-mgr') {
+      const uid = row.querySelector('.region-pick select').value;
+      if (!uid) { err.textContent = 'Please choose a person'; return; }
+      const u = state.users.find((x) => String(x.id) === uid);
+      try {
+        await api('PUT', `/api/users/${uid}`, { role: 'manager', section: REGION_SECTION(), department: old });
+        await after(`${firstName(u.name)} is now a manager of ${old} 👍`);
+      } catch (e) { err.textContent = e.message; }
+      return;
+    }
+    if (b.dataset.region === 'unmanage') {
+      const u = state.users.find((x) => String(x.id) === b.dataset.uid);
+      try { await api('PUT', `/api/users/${b.dataset.uid}`, { role: 'employee' }); await after(`${firstName(u.name)} is no longer a manager of ${old}`); } catch (e) { err.textContent = e.message; }
+      return;
+    }
+    if (b.dataset.region === 'delete') {
+      try { await api('DELETE', `/api/regions/${id}`); await after(`${old} removed`); } catch (e) { err.textContent = e.message; }
+    } else if (b.dataset.region === 'rename') {
+      row.innerHTML = `<span class="dept-ic">${icon('globe')}</span>
+        <span class="input-with-btn region-info"><input value="${esc(old)}" maxlength="40" aria-label="Region name"><button type="button" class="btn sm primary" data-region="save">${icon('check', 'sm')} Save</button></span>`;
+      const inp = row.querySelector('input'); inp.focus(); inp.select();
+      inp.addEventListener('keydown', (k) => { if (k.key === 'Enter') { k.preventDefault(); row.querySelector('[data-region=save]').click(); } });
+    } else if (b.dataset.region === 'save') {
+      const name = row.querySelector('input').value.trim();
+      if (!name || name === old) { openRegions(); return; }
+      try { await api('PUT', `/api/regions/${id}`, { name }); await after(`Renamed to ${name}`); } catch (e) { err.textContent = e.message; }
+    }
+  });
+}
+
 /* ================================================================ users page */
 function renderUsersPage() {
   const admin = isAdmin();
@@ -1022,7 +1180,7 @@ function renderUsersPage() {
         <button class="btn primary" data-action="new-user">${icon('plus')} Add person</button>` : ''}</div>
     </div>
     <div class="toolbar-row">
-      ${admin ? `<div class="seg" role="group" aria-label="Section">${[['', 'All', 'layers'], ['Office', 'Office', 'office'], ['Factory', 'Factory', 'factory']].map(([v, l, ic]) =>
+      ${admin ? `<div class="seg" role="group" aria-label="Section">${sectionTabs().map(([v, l, ic]) =>
         `<button data-action="set-usection" data-value="${v}" class="${state.uf.section === v ? 'active' : ''}">${icon(ic, 'sm')} ${l}</button>`).join('')}</div>` : ''}
       ${admin ? `<div class="chips">${[['', 'Everyone'], ['manager', 'Managers'], ['employee', 'Employees'], ['admin', 'Admins']].map(([v, l]) =>
         `<button class="chip ${state.uf.role === v ? 'active' : ''}" data-action="set-urole" data-value="${v}">${l}</button>`).join('')}</div>` : ''}
@@ -1058,12 +1216,13 @@ function renderUserResults() {
         ${isAdmin() && u.approved === false ? `<button class="btn sm primary" data-action="approve-user" data-id="${u.id}">${icon('check', 'sm')} Approve</button>
           <button class="btn sm ghost" data-action="reject-user" data-id="${u.id}" title="Turn down">${icon('x', 'sm')}</button>` : ''}
         ${canTasks && u.active && u.approved !== false ? `<button class="btn sm" data-action="assign-to" data-id="${u.id}" title="Give a task">${icon('plus', 'sm')} Task</button>` : ''}
+        ${isAdmin() && u.role !== 'admin' && u.approved !== false ? `<button class="btn sm ${u.role === 'manager' ? 'ghost' : ''}" data-action="toggle-manager" data-id="${u.id}" title="${u.role === 'manager' ? 'Make an employee again' : `Make a manager of ${esc(u.section)} · ${esc(u.department)}`}">${icon(u.role === 'manager' ? 'user' : 'users', 'sm')} ${u.role === 'manager' ? 'Make employee' : 'Make manager'}</button>` : ''}
         ${isAdmin() && u.role !== 'admin' ? `<button class="btn sm ghost" data-action="edit-user" data-id="${u.id}" title="Edit">${icon('edit', 'sm')}</button>` : ''}
       </td>
     </tr>`;
   }).join('');
   box.innerHTML = `<div class="card"><div class="table-wrap"><table class="table">
-    <thead><tr><th>Name</th><th>Role</th><th class="hide-sm">Section</th><th class="hide-sm">Department</th><th>Tasks</th><th class="hide-sm">Account</th><th></th></tr></thead>
+    <thead><tr><th>Name</th><th>Role</th><th class="hide-sm">Section</th><th class="hide-sm">Department / region</th><th>Tasks</th><th class="hide-sm">Account</th><th></th></tr></thead>
     <tbody>${rows}</tbody></table></div></div>`;
 }
 
@@ -1091,9 +1250,9 @@ function openUserForm(user) {
           </div>
         </div>
         <div class="field">Section
-          <div class="pills">${state.meta.sections.map((s) => `<label class="pill"><input type="radio" name="section" value="${s}" ${u.section === s ? 'checked' : ''}><span>${icon(s === 'Office' ? 'office' : 'factory', 'sm')}${s}</span></label>`).join('')}</div>
+          <div class="pills">${state.meta.sections.map((s) => `<label class="pill"><input type="radio" name="section" value="${s}" ${u.section === s ? 'checked' : ''}><span>${icon(secIcon(s), 'sm')}${s}</span></label>`).join('')}</div>
         </div>
-        <label class="field">Department<select name="department" required>${options(state.meta.departments, u.department, 'Choose a department…')}</select></label>
+        <label class="field"><span id="user-dept-word">${unitWord(u.section || 'Office')}</span><select name="department" required>${unitOptions(u.section || 'Office', u.department)}</select></label>
         <label class="field">${user ? 'New password <span class="hint">leave empty to keep the current one</span>' : 'Starting password <span class="hint">they will change it at first login</span>'}
           <span class="input-with-btn">
             <input name="password" type="text" minlength="8" ${user ? '' : 'required'} autocomplete="new-password" spellcheck="false" placeholder="8+ characters, letters and numbers">
@@ -1114,6 +1273,7 @@ function openUserForm(user) {
     </form>`);
 
   const form = $('#user-form');
+  linkUnits(form, () => (form.querySelector('[name=section]:checked') || {}).value, form.department, $('#user-dept-word'));
   let touched = !!user;
   form.username.addEventListener('input', () => { touched = true; });
   form.name.addEventListener('input', () => { if (!touched) { const sl = slug(form.name.value); form.username.value = sl ? `${sl}@${COMPANY()}` : ''; } });
@@ -1123,7 +1283,8 @@ function openUserForm(user) {
     ev.preventDefault();
     const fd = new FormData(form); const body = Object.fromEntries(fd);
     if (!body.password) delete body.password;
-    if (!body.department) { $('#form-error').textContent = 'Please choose a department'; return; }
+    if (!body.section) { $('#form-error').textContent = 'Please choose a section'; return; }
+    if (!body.department) { $('#form-error').textContent = `Please choose a ${unitWord(body.section).toLowerCase()}`; return; }
     try {
       if (user) {
         body.active = body.active === '1';
@@ -1217,9 +1378,9 @@ async function openNewRequest() {
     <form id="req-form" novalidate>
       <div class="modal-body">
         <div class="field">Section
-          <div class="pills">${state.meta.sections.map((s) => `<label class="pill"><input type="radio" name="section" value="${s}" ${(me.section || 'Office') === s ? 'checked' : ''}><span>${icon(s === 'Office' ? 'office' : 'factory', 'sm')}${s}</span></label>`).join('')}</div>
+          <div class="pills">${state.meta.sections.map((s) => `<label class="pill"><input type="radio" name="section" value="${s}" ${(me.section || 'Office') === s ? 'checked' : ''}><span>${icon(secIcon(s), 'sm')}${s}</span></label>`).join('')}</div>
         </div>
-        <label class="field">Send to department<select name="department" id="req-dept">${options(state.meta.departments, '', 'Choose a department…')}</select></label>
+        <label class="field">Send to <span id="req-dept-word">${unitWord(me.section || 'Office').toLowerCase()}</span><select name="department" id="req-dept">${unitOptions(me.section || 'Office', '')}</select></label>
         <div class="assign-hint" id="req-hint"></div>
         <label class="field">Subject<input name="title" maxlength="150" required placeholder="What do you need, in a few words"></label>
         <label class="field">Message<textarea name="body" maxlength="4000" required placeholder="Explain what you need, how much, and by when…"></textarea></label>
@@ -1239,11 +1400,12 @@ async function openNewRequest() {
     h.innerHTML = m.length ? `${icon('shield', 'sm')}<span>Only <b>${esc(m.map((x) => x.name).join(', '))}</b> (${esc(section)} · ${esc(dept)} manager), the admins and you will see this.</span>`
       : `${icon('alert', 'sm')}<span><b>${esc(section)} · ${esc(dept)}</b> has no manager yet, so nobody can answer. Choose another or ask an admin.</span>`;
   };
-  form.addEventListener('change', hint);
+  linkUnits(form, () => form.section.value, form.department, null);
+  form.addEventListener('change', (ev) => { if (ev.target.name === 'section') $('#req-dept-word').textContent = unitWord(form.section.value).toLowerCase(); hint(); });
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const f = Object.fromEntries(new FormData(form));
-    if (!f.department) { $('#form-error').textContent = 'Please choose a department'; return; }
+    if (!f.department) { $('#form-error').textContent = `Please choose a ${unitWord(f.section).toLowerCase()}`; return; }
     try {
       const r = await api('POST', '/api/requests', f);
       closeModal(); toast(`Request sent to ${f.department} 👍`, 'send');
@@ -1465,7 +1627,7 @@ const actions = {
     try { await api('DELETE', `/api/tasks/${el.dataset.id}`); closeDrawer(); toast('Task deleted', 'trash'); await refresh(); } catch (e) { handleError(e); }
   },
   'set-view': (el) => { state.view = el.dataset.view; localStorage.setItem('tt_view', state.view); renderTasksPage(); },
-  'set-section': (el) => { state.f.section = el.dataset.value; renderTasksPage(); },
+  'set-section': (el) => { state.f.section = el.dataset.value; if (!unitsOf(state.f.section).includes(state.f.department)) state.f.department = ''; renderTasksPage(); },
   'set-quick': (el) => { state.f.quick = el.dataset.value; renderTasksPage(); },
   'clear-filters': () => { state.f = { section: '', quick: '', search: '', department: '', priority: '', status: '', assignee: '' }; renderTasksPage(); },
   'hide-tip': () => { localStorage.setItem('tt_tip_board', '1'); renderTasksPage(); },
@@ -1478,11 +1640,22 @@ const actions = {
   'section-tasks': (el) => { state.f = { ...state.f, section: el.dataset.section, quick: '', department: '', status: '', assignee: '' }; go('tasks'); },
   'set-dsection': (el) => { state.df.section = el.dataset.value; renderDeptPage(); },
   'dept-open': (el) => { state.f = { section: el.dataset.section, quick: '', search: '', department: el.dataset.dept, priority: '', status: '', assignee: '' }; go('tasks'); },
-  'dept-tasks': (el) => { state.f = { ...state.f, department: el.dataset.dept, section: '', quick: '', status: '', assignee: '' }; go('tasks'); },
+  'dept-tasks': (el) => { state.f = { ...state.f, department: el.dataset.dept, section: el.dataset.section || '', quick: '', status: '', assignee: '' }; go('tasks'); },
   'user-tasks': (el) => { state.f = { section: '', quick: '', search: '', department: '', priority: '', status: '', assignee: el.dataset.id }; go('tasks'); },
   'set-usection': (el) => { state.uf.section = el.dataset.value; renderUsersPage(); },
   'set-urole': (el) => { state.uf.role = el.dataset.value; renderUsersPage(); },
   'new-user': () => openUserForm(null),
+  'regions': () => openRegions(),
+  'toggle-manager': async (el) => {
+    const u = state.users.find((x) => x.id === Number(el.dataset.id)); if (!u) return;
+    const to = u.role === 'manager' ? 'employee' : 'manager';
+    if (to === 'employee' && !(await confirmDialog(`Make ${u.name} an employee?`, `They will stop managing ${u.section} · ${u.department}. Their own tasks stay as they are.`, 'Make employee'))) return;
+    try {
+      await api('PUT', `/api/users/${u.id}`, { role: to });
+      toast(to === 'manager' ? `${firstName(u.name)} is now a manager of ${u.section} · ${u.department} 👍` : `${firstName(u.name)} is now an employee`, 'check');
+      await refresh();
+    } catch (e) { handleError(e); }
+  },
   'edit-user': (el) => openUserForm(state.users.find((u) => u.id === Number(el.dataset.id))),
   'gen-password': () => { const i = $('#user-form [name=password]'); i.value = genPassword(); i.focus(); },
   'due-quick': (el) => { $('#due-input').value = el.dataset.days === '' ? '' : plusDays(Number(el.dataset.days)); },

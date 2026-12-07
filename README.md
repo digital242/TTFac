@@ -1,6 +1,6 @@
 # Thermodrain Task Tracker
 
-A web task tracker for Thermodrain with two sections, **Office** and **Factory**, and three login roles.
+A web task tracker for Thermodrain with three sections, **Office**, **Factory** and **Marketing**, and three login roles.
 
 ## Roles
 
@@ -11,7 +11,14 @@ A web task tracker for Thermodrain with two sections, **Office** and **Factory**
 | **Employee** | Sees **only their own tasks**. Creates tasks for themselves (**Create task**), updates status (Pending / In Progress / On Hold / Completed) and adds comments. |
 
 Departments: HR, Store, Purchase, Export, Account, Finance, Production, Marketing, Digital Marketing, Operation.
-Each manager and employee belongs to one section (Office or Factory) and one department.
+Each manager and employee belongs to one section and one department. Office and Factory use the ten fixed
+departments. **Marketing is split by region**: admins open **Departments → Marketing regions**, type a region
+and save it, then add its manager right there (a region can have several managers). Regions can be renamed
+(people and tasks move with the new name) and removed once nobody and nothing is in them.
+
+Admins can make as many managers as they want: **People → Make manager** (or **Make employee** to undo).
+When giving a task to a department or region, an admin can also pick the employee in it directly
+("Who in it should do it?"), or leave it for the manager to choose.
 
 ## What it looks like
 
