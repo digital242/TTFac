@@ -194,6 +194,14 @@ const isRegional = (s) => s === REGION_SECTION();
 const unitsOf = (s) => (!s ? [...state.meta.departments, ...(state.meta.regions || [])] : isRegional(s) ? (state.meta.regions || []) : state.meta.departments);
 const unitWord = (s) => (isRegional(s) ? 'Region' : 'Department');
 const secIcon = (s) => (s === 'Office' ? 'office' : s === 'Factory' ? 'factory' : 'globe');
+// Departments that no longer exist but still have people or tasks (e.g. after one was removed).
+const leftoverUnits = (section) => {
+  const known = new Set(unitsOf(section));
+  const seen = [...state.tasks.filter((t) => t.section === section && isOpen(t)).map((t) => t.department),
+    ...state.users.filter((u) => u.section === section && u.role !== 'admin').map((u) => u.department)];
+  return [...new Set(seen)].filter((d) => d && !known.has(d));
+};
+const unitName = (section, d) => (unitsOf(section).includes(d) ? d : `${d} (removed)`);
 const sectionTabs = () => [['', 'All', 'layers'], ...state.meta.sections.map((s) => [s, s, secIcon(s)])];
 function unitOptions(section, chosen) {
   const list = unitsOf(section);
@@ -328,7 +336,7 @@ function renderDeptPage() {
   const groups = [];
   for (const section of state.meta.sections) {
     if (df.section && df.section !== section) continue;
-    for (const department of unitsOf(section)) {
+    for (const department of [...unitsOf(section), ...leftoverUnits(section)]) {
       const open = state.tasks.filter((t) => isOpen(t) && t.section === section && t.department === department).sort(byOrder);
       groups.push({ section, department, open, managers: managersOf(section, department) });
     }
@@ -343,7 +351,7 @@ function renderDeptPage() {
     return `<section class="card dept-card">
       <header class="dept-head">
         <span class="dept-ic">${icon(secIcon(g.section))}</span>
-        <div class="dept-title"><h3>${esc(g.department)}</h3><div class="muted small">${esc(g.section)} · ${g.managers.length ? `Manager: ${esc(g.managers.map((m) => m.name).join(', '))}` : 'No manager yet'}</div></div>
+        <div class="dept-title"><h3>${esc(unitName(g.section, g.department))}</h3><div class="muted small">${esc(g.section)} · ${g.managers.length ? `Manager: ${esc(g.managers.map((m) => m.name).join(', '))}` : 'No manager yet'}</div></div>
         <div class="dept-counts"><span class="badge">${g.open.length} pending</span>${lateN ? `<span class="badge late">${lateN} late</span>` : ''}${needN ? `<span class="badge wait">${needN} need a person</span>` : ''}</div>
       </header>
       <div class="dept-list">${shown.map(taskLine).join('')}</div>
@@ -358,7 +366,7 @@ function renderDeptPage() {
     </div>
     <div class="toolbar-row"><div class="seg" role="group" aria-label="Section">${sectionTabs().map(([v, l, ic]) =>
       `<button data-action="set-dsection" data-value="${v}" class="${df.section === v ? 'active' : ''}">${icon(ic, 'sm')} ${l}</button>`).join('')}</div></div>
-    ${(!df.section || isRegional(df.section)) && !(state.meta.regions || []).length ? `<div class="help-tip">${icon('globe')}<span><b>Marketing works by region.</b> Add your regions (for example North, South, Export) so you can put people and tasks in them.</span>
+    ${(!df.section || isRegional(df.section)) && !(state.meta.regions || []).length ? `<div class="help-tip">${icon('globe')}<span><b>Marketing works by region.</b> Add your regions (for example North, South, Gujarat) so you can put people and tasks in them.</span>
       <button class="btn sm primary" data-action="regions">${icon('plus', 'sm')} Add a region</button></div>` : ''}
     <div class="dept-grid">${busy.map(card).join('')}</div>
     ${quiet.length ? `<div class="card dept-quiet"><p class="label-sm">${icon('checkCircle', 'sm')} Nothing pending</p>
@@ -490,7 +498,7 @@ function regionTable(T) {
     <div class="card-pad" style="padding-bottom:6px"><div class="card-head" style="margin:0"><h3>${icon('globe')} Marketing regions</h3><button class="link-btn" data-action="regions">${regions.length ? 'Add or change regions →' : 'Add a region →'}</button></div></div>
     ${regions.length ? `<div class="table-wrap"><table class="table">
       <thead><tr><th>Region</th><th>Manager</th><th>Open</th><th>Late</th><th class="hide-sm">Done</th></tr></thead>
-      <tbody>${rows}</tbody></table></div>` : `<div class="card-pad" style="padding-top:4px">${emptyInline('No regions yet. Add regions like North, South or Export to split Marketing.')}</div>`}</div>`;
+      <tbody>${rows}</tbody></table></div>` : `<div class="card-pad" style="padding-top:4px">${emptyInline('No regions yet. Add regions like North, South or Gujarat to split Marketing.')}</div>`}</div>`;
 }
 
 function teamCard(T) {
@@ -635,11 +643,17 @@ function listHtml(list) {
 async function setStatus(id, status) {
   const t = state.tasks.find((x) => x.id === id);
   if (t && t.status === status) return;
+  // Show the change straight away; the server confirms it a moment later.
+  if (t) {
+    t.status = status;
+    if (state.page === 'tasks') renderTaskResults(); else render();
+    document.querySelectorAll(`.status-picker [data-id="${id}"]`).forEach((b) => b.classList.toggle('active', b.dataset.status === status));
+  }
   try {
     await api('PUT', `/api/tasks/${id}`, { status });
     toast(status === 'Completed' ? 'Nice work! Task marked as done 🎉' : `Moved to “${status === 'Pending' ? 'To do' : status}”`, status === 'Completed' ? 'checkCircle' : 'check');
     await refresh();
-  } catch (e) { handleError(e); }
+  } catch (e) { handleError(e); refresh(); }
 }
 
 /* ================================================================ task drawer */
@@ -1255,7 +1269,7 @@ function renderUserResults() {
       <td>${person(u.name, u.username, '')}${u.id === state.me.id ? ' <span class="muted small">(you)</span>' : ''}${u.role !== 'admin' && !isCompanyEmail(u.username) ? ` <span class="badge off" title="Cannot log in until a company email is set">Needs company email</span>` : ''}</td>
       <td><span class="badge r-${u.role}">${esc(cap(u.role))}</span></td>
       <td class="hide-sm">${esc(u.section || 'All')}</td>
-      <td class="hide-sm">${esc(u.department || 'All')}</td>
+      <td class="hide-sm">${esc(u.role === 'admin' ? 'All' : unitName(u.section, u.department))}</td>
       <td>${canTasks ? `${L.filter(isOpen).length} open${L.filter(isOverdue).length ? ` · <b>${L.filter(isOverdue).length} late</b>` : ''}` : '—'}</td>
       <td class="hide-sm">${u.approved === false ? '<span class="badge wait">Waiting for approval</span>' : u.active ? 'Active' : '<span class="badge off">Switched off</span>'}</td>
       <td style="text-align:right;white-space:nowrap">
@@ -1506,11 +1520,35 @@ async function openRequest(id, silent) {
 
 /* ================================================================ notifications */
 let lastUnread = null;
+// When someone else changes something, show it without a manual refresh.
+// Anything the person is in the middle of typing is left alone.
+const typingIn = (sel) => { const box = document.querySelector(sel); const a = document.activeElement; return !!(box && a && box.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); };
+let liveBusy = false;
+async function liveRefresh() {
+  if (liveBusy || !state.me) return;
+  liveBusy = true;
+  try {
+    if (isAdmin()) await reloadMeta();
+    await loadData();
+    let held = false;   // something was left alone because the person is typing: catch up on a later check
+    if (state.page === 'tasks') renderTaskResults();
+    else if (typingIn('#page')) held = true;
+    else if (state.page === 'requests') await renderRequestsPage();
+    else render();
+    const drawerOpen = !document.querySelector('#drawer').classList.contains('hidden');
+    const draft = (sel) => { const f = document.querySelector(sel); return f && (f.querySelector('textarea').value.trim() || typingIn(sel)); };
+    if (drawerOpen && state.openTaskId) { if (draft('#comment-form')) held = true; else await openTask(state.openTaskId, true); }
+    else if (drawerOpen && state.openRequestId) { if (draft('#req-reply')) held = true; else await openRequest(state.openRequestId, true); }
+    state.liveHeld = held;
+  } finally { liveBusy = false; }
+}
 async function pollNotifications(showToast) {
   if (!state.me || state.me.must_change_password) return;
   try {
     const n = await api('GET', '/api/notifications');
     state.notifs = n;
+    if (showToast && state.rev !== undefined && (n.rev !== state.rev || state.liveHeld)) { state.rev = n.rev; liveRefresh(); }
+    state.rev = n.rev;
     const badge = n.unread ? `<span class="bell-n">${n.unread > 99 ? '99+' : n.unread}</span>` : '';
     $('#mobile-bell').innerHTML = icon('bell') + badge;
     const side = $('#side-bell'); if (side) side.innerHTML = `${icon('bell')}<span>Notifications</span><span class="count">${n.unread || ''}</span>`;
@@ -1518,7 +1556,10 @@ async function pollNotifications(showToast) {
     lastUnread = n.unread;
   } catch (e) { if (e.status === 401) handleError(e); }
 }
-setInterval(() => { if (document.visibilityState === 'visible') pollNotifications(true); }, 30000);
+// Check for changes every 10 seconds while the page is on screen, and straight away when someone comes back to it.
+setInterval(() => { if (document.visibilityState === 'visible') pollNotifications(true); }, 10000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pollNotifications(true); });
+window.addEventListener('focus', () => pollNotifications(true));
 
 async function openNotifications() {
   await pollNotifications();
